@@ -136,6 +136,7 @@ case "$cmd $1" in
  "ssh "*)
    if [[ -f sshdelay ]]; then /bin/rm sshdelay; exit 255; fi
    if [[ -f sshdown ]]; then exit 255; fi
+   if [[ ${!#} = find* ]]; then exit 0; fi
    if [[ ${!#} = *nohup* ]]; then touch launched; fi; echo complete;;
  "rsync "*)
    dest=${!#}
@@ -446,3 +447,36 @@ def test_never_bind_a_baseline_id(lab):
 def test_missing_consent_blocks_before_cloud(lab):
     assert job.main(["run", "--execute"]) != 0
     assert not Path("calls").exists()
+
+
+def test_large_files_arrive_over_parallel_streams_and_resume(tmp_path, monkeypatch):
+    content = bytes(range(256)) * 41
+    (tmp_path / "lab/nvfp4").mkdir(parents=True)
+    (tmp_path / "lab/nvfp4/model.safetensors").write_bytes(content)
+    remote = tmp_path / "remote-shell"
+    # The first request for each chunk is cut short, like a dropped connection.
+    remote.write_text(
+        f"""#!/bin/bash
+export HOME={tmp_path}
+key=$HOME/seen-$(echo "$2" | tr -dc 0-9)
+if [[ $2 = tail* && ! -e $key ]]; then touch "$key"; eval "$2" | head -c 5; exit; fi
+eval "$2"
+"""
+    )
+    remote.chmod(0o700)
+    monkeypatch.setattr(job, "CHUNK", 1000)
+    monkeypatch.setattr(job, "_transport", lambda *_: ([str(remote)], "alias"))
+    monkeypatch.setattr(
+        job,
+        "_poll",
+        lambda _d, _e, command: job._run([str(remote), "alias", command], 10),
+    )
+    monkeypatch.setattr(job, "_wait", lambda *_: None)
+    synced = []
+    monkeypatch.setattr(job, "_transfer", lambda *a: synced.append(a[3]))
+    local = tmp_path / "local"
+    local.mkdir()
+    (local / "model.safetensors").write_bytes(content[:1234])
+    job._fetch(tmp_path, job.time.time() + 60, local, "nvfp4/")
+    assert (local / "model.safetensors").read_bytes() == content
+    assert synced == ["nvfp4/"]

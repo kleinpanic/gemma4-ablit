@@ -140,8 +140,47 @@ def results_markdown() -> str:
     for name, entry in brev_family.family().items():
         scores = entry.get("scores", {})
         if set(KINDS) <= scores.keys() and not blockers(scores):
-            parts.append(f"### {name}\n\n{score_table(scores)}")
+            links = " · ".join(
+                f"[{label}](https://huggingface.co/{repo_id(name, kind)})"
+                for kind, label in (("bf16", "BF16"), ("nvfp4", "NVFP4"))
+                if published(name, entry)
+            )
+            links = f"Download: {links}\n\n" if links else ""
+            parts.append(f"### {name}\n\n{links}{score_table(scores)}")
     return "\n\n".join(parts) or "No model has passed the release checks yet."
+
+
+DATASETS = {
+    "gsm8k": ("openai/gsm8k", "main", "test", "Accuracy"),
+    "ifeval": ("google/IFEval", "default", "train", "Strict prompt accuracy"),
+    "mmlu_pro": ("TIGER-Lab/MMLU-Pro", "default", "test", "Accuracy"),
+}
+
+
+def model_index(name: str, kind: str, scores: dict) -> str:
+    """The same scores in the form Hugging Face shows in its results panel."""
+    lines = ["model-index:", f"  - name: {repo_id(name, kind).split('/')[1]}"]
+    lines.append("    results:")
+    for label, plain in ABILITY.items():
+        key, suite = metric(scores, plain), plain.split(":")[0]
+        count = scores[kind][f"{suite}:n"] if key == plain else evaluate.SHORT[suite]
+        if key != plain and suite == "mmlu_pro":
+            count *= 14
+        path, config, split, title = DATASETS[suite]
+        lines += [
+            "      - task:",
+            "          type: text-generation",
+            "        dataset:",
+            f"          name: {label.split(' (')[0]} ({count} questions)",
+            f"          type: {path}",
+            f"          config: {config}",
+            f"          split: {split}",
+            "        metrics:",
+            "          - type: accuracy",
+            f"            value: {scores[kind][key] * 100:.1f}",
+            f"            name: {title} (original {scores['base'][key] * 100:.1f})",
+        ]
+    return "\n".join(lines)
 
 
 def _coverage(scores: dict) -> str:
@@ -240,6 +279,7 @@ library_name: {"vllm" if nvfp4 else "transformers"}
 pipeline_tag: {"image-text-to-text"}
 tags:
 {note}
+{model_index(name, kind, scores)}
 ---
 
 # {this.split("/")[1]}
@@ -341,7 +381,7 @@ def publish(name: str, *, public: bool, output=None) -> list[str]:
                     job._digest(source, float("inf")) == digest, f"{file} changed"
                 )
                 if file.endswith("provenance.json") or file.startswith(
-                    ("quantization-plan", "nvfp4-preservation")
+                    ("quantization-plan", "nvfp4-preservation", "nvfp4-stats")
                 ):
                     (staged / file).write_text(_scrub(source.read_text()))
                 else:
@@ -377,7 +417,25 @@ def publish(name: str, *, public: bool, output=None) -> list[str]:
                 slug, repo, item_type="model", note=_note(name, repo), exists_ok=True
             )
         api.update_collection_metadata(slug, private=False)
+        receipt = _receipt(name)
+        receipt.parent.mkdir(mode=0o700, exist_ok=True)
+        receipt.write_text(
+            json.dumps({k: entry[k] for k in ("bf16", "nvfp4")} | {"repos": done})
+        )
     return done
+
+
+def _receipt(name: str) -> Path:
+    return job.OUTPUT / ".published" / f"{name}.json"
+
+
+def published(name: str, entry: dict) -> bool:
+    """True only while the public files are this exact pair of checkpoints."""
+    path = _receipt(name)
+    if not path.is_file():
+        return False
+    made = json.loads(path.read_text())
+    return all(made[k] == entry.get(k) for k in ("bf16", "nvfp4"))
 
 
 def _verify_remote(api, repo: str, expected: dict[str, str]) -> None:

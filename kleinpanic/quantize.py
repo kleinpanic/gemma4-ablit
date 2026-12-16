@@ -692,6 +692,36 @@ def recipe_yaml(plan: Mapping[str, Any]) -> str:
     ignore = ", ".join(yaml_inline_scalar(str(value)) for value in plan["ignore"])
     bypass = "true" if plan.get("bypass_divisibility_checks") else "false"
     observer = plan.get("weight_observer")
+    if observer == "imatrix_mse":
+        # Exactly what llm-compressor saves for explicit observer settings.
+        return (
+            "default_stage:\n"
+            "  default_modifiers:\n"
+            "    QuantizationModifier:\n"
+            "      config_groups:\n"
+            "        group_0:\n"
+            "          targets: [Linear]\n"
+            "          weights:\n"
+            "            num_bits: 4\n"
+            "            type: float\n"
+            "            symmetric: true\n"
+            "            group_size: 16\n"
+            "            strategy: tensor_group\n"
+            "            block_structure: null\n"
+            "            dynamic: false\n"
+            "            actorder: null\n"
+            "            scale_dtype: torch.float8_e4m3fn\n"
+            "            zp_dtype: null\n"
+            "            observer: imatrix_mse\n"
+            "            observer_kwargs: "
+            "{norm: 2.4, maxshrink: 0.5, grid: 50, patience: 10}\n"
+            "          input_activations: null\n"
+            "          output_activations: null\n"
+            "          format: null\n"
+            "      targets: [Linear]\n"
+            f"      ignore: [{ignore}]\n"
+            f"      bypass_divisibility_checks: {bypass}\n"
+        )
     return (
         "default_stage:\n"
         "  default_modifiers:\n"
@@ -999,9 +1029,7 @@ def portable_ignore_list(output_dir: Path, ignore: Sequence[str]) -> bool:
     section = config.get("quantization_config")
     if not isinstance(section, dict) or not isinstance(section.get("ignore"), list):
         return False
-    missing = [
-        p for p in ignore if p.startswith("re:") and p not in section["ignore"]
-    ]
+    missing = [p for p in ignore if p.startswith("re:") and p not in section["ignore"]]
     if missing:
         section["ignore"] = [*section["ignore"], *missing]
         path.write_text(json.dumps(config, indent=2, sort_keys=True) + "\n")

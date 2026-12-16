@@ -310,7 +310,7 @@ GEMMA_PRESETS: dict[str, GemmaModelPreset] = {
         abliteration_layer_range=(0, 41),  # TrevorS: all 42 layers
         use_ega=False,
         # Same rule as the 12B: skip edits above a 5% share of the layer output.
-        edit_strength=0.83,
+        edit_strength=0.65,
         unedited_tensors=(
             "1.self_attn.o_proj",
             "5.self_attn.o_proj",

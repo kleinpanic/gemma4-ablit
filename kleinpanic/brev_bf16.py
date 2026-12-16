@@ -18,6 +18,8 @@ import sys
 import tempfile
 import threading
 import time
+from collections import deque
+from concurrent.futures import ThreadPoolExecutor
 from contextlib import contextmanager
 from datetime import UTC, datetime
 from decimal import ROUND_CEILING, Decimal, localcontext
@@ -500,6 +502,65 @@ def _transfer(directory, end, local, *remote):
             _wait(end)
 
 
+STREAMS, CHUNK = 6, 64 << 20
+
+
+def _fetch(directory, end, local, remote):
+    """Download a checkpoint folder, pulling large files over several streams.
+
+    One SSH stream is far slower than most links, and the rental bills by the
+    minute. Chunks are appended in order, so a partial file is always a valid
+    prefix that this or rsync can resume. SHA-256 is checked by the caller.
+    """
+    ssh, alias = _transport(directory, end)
+    folder = "~/lab/" + remote
+
+    def chunk(name, start, size):
+        command = f"tail -c +{start + 1} {folder}{shlex.quote(name)} | head -c {size}"
+        for attempt in range(4):
+            try:
+                data = subprocess.run(
+                    [*ssh, alias, command],
+                    stdin=subprocess.DEVNULL,
+                    stdout=subprocess.PIPE,
+                    stderr=subprocess.DEVNULL,
+                    timeout=max(1, min(600, end - time.time())),
+                ).stdout
+                if len(data) == size:
+                    return data
+            except subprocess.TimeoutExpired:
+                pass
+            _wait(end, 3 * (attempt + 1))
+        raise CommandFailed(f"Could not download {name}")
+
+    listing = _poll(
+        directory,
+        end,
+        f"find {folder} -maxdepth 1 -name '*.safetensors' -size +{CHUNK}c "
+        "-printf '%f %s\\n'",
+    )
+    with ThreadPoolExecutor(STREAMS) as pool:
+        for line in sorted(listing.splitlines()):
+            name, size = line.rsplit(" ", 1)
+            target = local / name
+            _require(Path(name).name == name and not target.is_symlink(), "Bad name")
+            with target.open("ab") as output:
+                offsets = iter(range(output.tell(), int(size), CHUNK))
+                waiting = deque()
+                while True:
+                    while (
+                        len(waiting) < STREAMS
+                        and (at := next(offsets, None)) is not None
+                    ):
+                        waiting.append(
+                            pool.submit(chunk, name, at, min(CHUNK, int(size) - at))
+                        )
+                    if not waiting:
+                        break
+                    output.write(waiting.popleft().result())
+    _transfer(directory, end, local, remote)
+
+
 def _metadata(directory, end, stage, *names):
     # --append-verify skips equal-sized or longer local files. Never let a
     # previous interrupted attempt supply a stale completion marker or manifest.
@@ -671,7 +732,7 @@ def _recover(directory, *, launch=False):
             print("Downloading BF16 while the GPU converts NVFP4", flush=True)
             (stage / "artifact").mkdir(exist_ok=True)
             try:
-                _transfer(directory, work, stage / "artifact", "artifact/")
+                _fetch(directory, work, stage / "artifact", "artifact/")
             except CommandFailed:
                 print("Early BF16 download interrupted; will resume", flush=True)
             continue
@@ -740,9 +801,9 @@ def _recover(directory, *, launch=False):
         # Smaller and needed for release; finish it before the BF16 remainder.
         _metadata(directory, end, stage, "nvfp4.sha256")
         (stage / "nvfp4").mkdir(exist_ok=True)
-        _transfer(directory, end, stage / "nvfp4", "nvfp4/")
+        _fetch(directory, end, stage / "nvfp4", "nvfp4/")
     (stage / "artifact").mkdir(exist_ok=True)
-    _transfer(directory, end, stage / "artifact", "artifact/")
+    _fetch(directory, end, stage / "artifact", "artifact/")
     print("Checking artifact manifest and shard index", flush=True)
     if data.get("revision"):
         _require(

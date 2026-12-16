@@ -1,3 +1,4 @@
+import json
 import re
 import copy
 import io
@@ -105,3 +106,13 @@ def test_endless_repetition_is_detected_but_tables_are_not():
         "A normal answer. " + "It has several different points. " * 2
     )
     assert not ev.collapsed(" ".join(str(n) for n in range(400)))
+
+
+def test_published_means_these_exact_checkpoints(tmp_path, monkeypatch):
+    monkeypatch.setattr(rel.job, "OUTPUT", tmp_path)
+    entry = {"bf16": "one", "nvfp4": "two"}
+    assert not rel.published("gemma-4-E2B-it", entry)
+    (tmp_path / ".published").mkdir()
+    rel._receipt("gemma-4-E2B-it").write_text(json.dumps(entry))
+    assert rel.published("gemma-4-E2B-it", entry)
+    assert not rel.published("gemma-4-E2B-it", {**entry, "nvfp4": "newer"})

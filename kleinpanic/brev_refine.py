@@ -65,6 +65,22 @@ def _zero_patch(size: int, path: Path) -> None:
             output.write(len(blob).to_bytes(4, "little") + blob)
 
 
+def _first_edit(name: str, entry: dict) -> dict:
+    """The full edit behind an earlier refinement; refinements never stack."""
+    first = job._json((job.OUTPUT / entry["bf16"] / "refined.json").read_text())
+    for path in sorted(job.OUTPUT.glob("*/checkpoint.json")):
+        receipt = job._json(path.read_text())
+        if (receipt.get("preset"), receipt.get("checkpoint")) == (
+            name,
+            first["refined_from"],
+        ):
+            return {
+                "bf16": receipt["checkpoint"],
+                **{k: receipt[k] for k in ("nonce", "manifest_sha256")},
+            }
+    raise job.BrevError(f"{name}: the original edit is no longer available")
+
+
 def refine(name: str) -> str:
     """Create a new accepted checkpoint and the differences to rebuild it."""
     preset = load_preset(name)
@@ -74,9 +90,19 @@ def refine(name: str) -> str:
     source = job.OUTPUT / entry["bf16"]
     run = job.RUNS / entry["nonce"]
     provenance = job._json((source / "artifact/provenance.json").read_text())
-    job._require(not provenance.get("unedited_tensors"), f"{name} is already refined")
     nonce = secrets.token_hex(10)
     final = job.OUTPUT / f"{entry['bf16']}-refined"
+    if provenance.get("refined_from"):
+        job._require(
+            (provenance["edit_strength"], len(provenance["unedited_tensors"]))
+            != (strength, len(unedited)),
+            f"{name} is already refined with these settings",
+        )
+        entry = _first_edit(name, entry)
+        source = job.OUTPUT / entry["bf16"]
+        run = job.RUNS / entry["nonce"]
+        provenance = job._json((source / "artifact/provenance.json").read_text())
+        final = job.OUTPUT / f"{entry['bf16']}-refined{round(strength * 100)}"
     job._require(not final.exists(), f"{final} already exists")
     stage = job.OUTPUT / f".partial-{nonce}"
     artifact, home = stage / "artifact", job.RUNS / nonce

@@ -136,3 +136,24 @@ def test_softening_keeps_row_norms_and_rejects_bad_strength():
     for bad in (0.0, 1.2):
         with pytest.raises(ValueError):
             soften_edit(a, b, bad)
+
+
+def test_a_second_refinement_starts_from_the_full_edit(held, monkeypatch):
+    root, base, edited = held
+    entry = brev_family.family()[NAME]
+    (root / "out/made").mkdir()
+    (root / "out/made/checkpoint.json").write_text(
+        json.dumps({"preset": NAME, "checkpoint": "old", **entry})
+    )
+    first = refine.refine(NAME)
+    made = json.loads((root / "out" / first / "refined.json").read_text())
+    entry |= {"bf16": first, **{k: made[k] for k in ("nonce", "manifest_sha256")}}
+    with pytest.raises(job.BrevError, match="already refined"):
+        refine.refine(NAME)
+    softer = replace(refine.load_preset(NAME), edit_strength=0.5)
+    monkeypatch.setattr(refine, "load_preset", lambda name: softer)
+    second = refine.refine(NAME)
+    assert (first, second) == ("old-refined", "old-refined50")
+    result = load_file(str(root / "out" / second / "artifact/model.safetensors"))
+    want = refine.soften_edit(base[EDITED[1]], edited[EDITED[1]], 0.5)
+    assert torch.equal(result[EDITED[1]], want)

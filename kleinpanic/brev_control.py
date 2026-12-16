@@ -205,7 +205,7 @@ def recover_smoke(directory, data, *, launch):
             ),
             "Unsafe partial NVFP4 output",
         )
-        job._transfer(directory, end, dest, "nvfp4/")
+        job._fetch(directory, end, dest, "nvfp4/")
         _verify_quantized(stage, preset.name, end)
     _write_checkpoint(stage, data)
     stage.rename(final)

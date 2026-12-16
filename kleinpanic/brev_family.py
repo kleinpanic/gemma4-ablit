@@ -206,7 +206,7 @@ def fetch_requantized(
     with tempfile.TemporaryDirectory(dir=stage) as temp:
         job._transfer(directory, end, Path(temp), f"{where}/{name}.sha256")
         (Path(temp) / f"{name}.sha256").replace(stage / "nvfp4.sha256")
-    job._transfer(directory, end, stage / "nvfp4", f"{where}/{name}/")
+    job._fetch(directory, end, stage / "nvfp4", f"{where}/{name}/")
     _verify_quantized(stage, name, end)
     (stage / "checkpoint.json").write_text(
         json.dumps(

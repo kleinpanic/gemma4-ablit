@@ -250,7 +250,9 @@ def models() -> Panel:
         problems = brev_release.blockers(scores)
         waiting = any("incomplete" in p or "missing" in p for p in problems)
         verdict = (
-            Text("ready", "bold green")
+            Text("published", "bold green")
+            if brev_release.published(name, entry)
+            else Text("ready", "green")
             if not problems
             else Text("needs tests", "grey62")
             if waiting
