@@ -13,4 +13,4 @@ jobs:
       - uses: astral-sh/setup-uv@v6
       - run: ./setup.sh
       - run: ./.venv/bin/python -m pytest -q
-      - run: uvx ruff check .
+      - run: uvx ruff@0.15.12 check --select E4,E7,E9,F .
