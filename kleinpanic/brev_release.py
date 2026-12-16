@@ -373,7 +373,9 @@ def publish(name: str, *, public: bool, output=None) -> list[str]:
         slug = _collection(api)
         for repo in done:
             api.update_repo_settings(repo, private=False)
-            api.add_collection_item(slug, repo, item_type="model", exists_ok=True)
+            api.add_collection_item(
+                slug, repo, item_type="model", note=_note(name, repo), exists_ok=True
+            )
         api.update_collection_metadata(slug, private=False)
     return done
 
@@ -395,6 +397,18 @@ def _verify_remote(api, repo: str, expected: dict[str, str]) -> None:
                 with open(path, "rb") as stream:
                     actual = hashlib.file_digest(stream, "sha256").hexdigest()
         job._require(actual == digest, f"{repo}/{name} differs on the Hub")
+
+
+def _note(name: str, repo: str) -> str:
+    """The category line shown beside each model in the collection."""
+    preset = load_preset(name)
+    shape = "mixture of experts" if preset.is_moe else "dense"
+    size = (
+        "NVFP4, 4-bit, for vLLM"
+        if repo.endswith("NVFP4")
+        else "BF16, full precision, for vLLM and Transformers"
+    )
+    return f"Gemma 4 {preset.family_variant} ({shape}) · {size}"
 
 
 def _collection(api) -> str:

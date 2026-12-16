@@ -1,6 +1,7 @@
 import io
 import json
 from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
 
@@ -33,6 +34,9 @@ def test_parallel_batch_stops_after_failed_wave(tmp_path, monkeypatch):
         if request["preset"] == names[1]:
             raise control.job.BrevError("failed evidence")
 
+    monkeypatch.setattr(
+        control.shutil, "disk_usage", lambda _: SimpleNamespace(free=1e12)
+    )
     monkeypatch.setattr(control.job, "_start", start)
     answers = iter(["batch", ",".join(names[1:]), "2", "4"])
     output = io.StringIO()
