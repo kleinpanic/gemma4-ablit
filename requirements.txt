@@ -1,5 +1,5 @@
 # Brev Ubuntu x86_64 only. Install through scripts/brev_bf16_remote.sh (cu130).
-torch==2.11.0+cu130
+torch==2.13.0
 torchvision==0.26.0+cu130
 transformers==5.5.4
 accelerate==1.13.0
