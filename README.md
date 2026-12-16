@@ -163,6 +163,10 @@ is still running.
 ## Reproducibility
 
 - Google's weights, every dataset and every package that touches weights are pinned.
+- Those pins stay put even when GitHub flags an update, because a new version can
+  change the weights. The flagged issues need an untrusted model or dataset. This
+  tool only loads Google's hash-checked weights and pinned datasets. Do not reuse
+  its environment to open other people's models.
 - The 27,745-row calibration file must match a fixed SHA-256 before a run starts.
 - Downloads are checked file by file. An incomplete model is never accepted.
 - `evaluate` rebuilds a model from Google's weights plus the saved edit. It only
