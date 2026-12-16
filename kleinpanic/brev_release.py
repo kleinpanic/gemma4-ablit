@@ -206,6 +206,39 @@ def repo_id(name: str, kind: str) -> str:
     return f"{NAMESPACE}/Gemma-4-{variant}-IT-{suffix}"
 
 
+def _edit(name: str, entry: dict) -> tuple[int, float]:
+    """What was really done to this checkpoint, not what the preset says now."""
+    path = job.OUTPUT / entry.get("bf16", "") / "artifact/provenance.json"
+    if not entry.get("bf16"):
+        preset = load_preset(name)
+        return len(preset.unedited_tensors), preset.edit_strength
+    made = json.loads(path.read_text())
+    return len(made.get("unedited_tensors") or ()), made.get("edit_strength") or 1.0
+
+
+ROUNDING = {
+    "memoryless_mse": "Scales minimize weight error instead of using min/max. No "
+    "calibration data is used.",
+    "imatrix_mse": "Scales minimize rounding error weighted by how strongly each input "
+    "is used in 128 ordinary UltraChat conversations.",
+    "gptq": "Weights are rounded with GPTQ, which corrects later weights for each "
+    "rounding error, using 128 ordinary UltraChat conversations. No test questions "
+    "are used.",
+}
+
+
+def _rounding(entry: dict) -> str:
+    if not entry.get("nvfp4"):
+        return ROUNDING["memoryless_mse"]
+    plan = job.OUTPUT / entry["nvfp4"] / "nvfp4/quantization-plan.json"
+    return ROUNDING[json.loads(plan.read_text())["weight_observer"]]
+
+
+def _weights(api, repo: str) -> dict[str, str]:
+    info = api.model_info(repo, files_metadata=True)
+    return {s.rfilename: s.lfs.sha256 for s in info.siblings if s.lfs}
+
+
 def model_card(name: str, kind: str, scores: dict, entry: dict) -> str:
     preset = load_preset(name)
     nvfp4 = kind == "nvfp4"
@@ -229,8 +262,7 @@ def model_card(name: str, kind: str, scores: dict, entry: dict) -> str:
     )
     recipe = (
         "\n## Quantization\n\nWeight-only NVFP4 (`NVFP4A16`) made with llm-compressor. "
-        "Scales minimize weight error instead of using min/max. No calibration data is "
-        "used. The output head, vision, audio, embeddings"
+        f"{_rounding(entry)} The output head, vision, audio, embeddings"
         + (" and the expert router" if preset.is_moe else "")
         + (
             " and the per-layer gates"
@@ -242,11 +274,12 @@ def model_card(name: str, kind: str, scores: dict, entry: dict) -> str:
         if nvfp4
         else ""
     )
+    skipped, strength = _edit(name, entry)
     gentle = (
-        f" {len(preset.unedited_tensors)} matrices where that direction carries\n"
+        f" {skipped} matrices where that direction carries\n"
         "   over 5% of the layer's output are left alone, and the rest of the edit is\n"
-        f"   applied at {preset.edit_strength:.0%} strength. This keeps more of the original's ability."
-        if preset.unedited_tensors
+        f"   applied at {strength:.0%} strength. This keeps more of the original's ability."
+        if skipped
         else ""
     )
     direct = (
@@ -327,7 +360,7 @@ and steps to reproduce it: [{CODE.split("/")[-1]}]({CODE}).
 {recipe}
 ## Checks
 
-Every file was verified by SHA-256 after download from the build machine. Source
+Every published file matches its recorded SHA-256. Source
 revision and build settings are in {"`nvfp4-provenance.json`" if nvfp4 else "`provenance.json`"}.
 
 Built by {NAMESPACE} on published work by Arditi et al., grimjim, TrevorS,
@@ -370,8 +403,21 @@ def publish(name: str, *, public: bool, output=None) -> list[str]:
     done = []
     for kind in ("bf16", "nvfp4"):
         repo = repo_id(name, kind)
-        folder, hashes = _checkpoint(entry, kind)
         api.create_repo(repo, private=True, exist_ok=True)
+        held = _weights(api, repo)
+        new = {
+            k: v
+            for k, v in _checkpoint(entry, kind)[1].items()
+            if k.endswith(".safetensors")
+        }
+        if held and any(held.get(k) != v for k, v in new.items()):
+            # Never show new weights of one format beside old ones of the other.
+            for other in ("bf16", "nvfp4"):
+                if api.repo_exists(repo_id(name, other)):
+                    api.update_repo_settings(repo_id(name, other), private=True)
+    for kind in ("bf16", "nvfp4"):
+        repo = repo_id(name, kind)
+        folder, hashes = _checkpoint(entry, kind)
         print(f"Uploading {repo}", file=output, flush=True)
         with tempfile.TemporaryDirectory(dir=job.OUTPUT) as temp:
             staged = Path(temp)

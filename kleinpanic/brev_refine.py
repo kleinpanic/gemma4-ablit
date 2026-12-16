@@ -103,6 +103,12 @@ def refine(name: str) -> str:
         run = job.RUNS / entry["nonce"]
         provenance = job._json((source / "artifact/provenance.json").read_text())
         final = job.OUTPUT / f"{entry['bf16']}-refined{round(strength * 100)}"
+    # A model made with the gentler edit must not be softened a second time.
+    job._require(
+        not provenance.get("unedited_tensors")
+        and provenance.get("edit_strength", 1) == 1,
+        f"{name} was already made with the gentler edit; use full to change it",
+    )
     job._require(not final.exists(), f"{final} already exists")
     stage = job.OUTPUT / f".partial-{nonce}"
     artifact, home = stage / "artifact", job.RUNS / nonce

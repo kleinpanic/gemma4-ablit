@@ -11,6 +11,7 @@ import argparse
 import hashlib
 import importlib.util
 import json
+import os
 import re
 import shutil
 import subprocess
@@ -21,9 +22,6 @@ from pathlib import Path
 from types import SimpleNamespace
 from typing import Any, Callable, Mapping, Sequence
 
-from kleinpanic.presets import list_presets, load_preset
-from kleinpanic.token_config import GEMMA4_TOKEN_CONFIG
-
 # DUP-NVFP4 consolidation (audit 2026-06-25 §2b): the recursive FP4-group
 # descriptor check is the producer's NVFP4-format gate AND the verifier's. They
 # MUST agree or the quantizer emits an artifact the verifier rejects at the
@@ -32,6 +30,8 @@ from kleinpanic.token_config import GEMMA4_TOKEN_CONFIG
 # verify_fp4_text_stack_evidence). Re-exported here so valid_quantization_metadata
 # and its callers/tests keep the module-local name.
 from kleinpanic.nvfp4_verify import _metadata_describes_float4_group
+from kleinpanic.presets import list_presets, load_preset
+from kleinpanic.token_config import GEMMA4_TOKEN_CONFIG
 
 BF16_MARKER = ".kleinpanic-abliteration-output"
 NVFP4_MARKER = ".kleinpanic-nvfp4-output"
@@ -233,10 +233,12 @@ def build_arg_parser() -> argparse.ArgumentParser:
     )
     parser.add_argument(
         "--weight-observer",
-        choices=("memoryless_mse", "imatrix_mse"),
-        default="memoryless_mse",
-        help="imatrix_mse runs real chats first and rounds the inputs that "
-        "matter most more carefully.",
+        choices=("memoryless_mse", "imatrix_mse", "gptq"),
+        default=None,
+        help="How to round; the preset decides by default. "
+        "imatrix_mse and gptq run real chats first. imatrix_mse rounds the "
+        "inputs that matter most more carefully; gptq also corrects later "
+        "weights for each rounding error.",
     )
     parser.add_argument("--trust-remote-code", action="store_true")
     parser.add_argument(
@@ -330,18 +332,18 @@ def run(
         "engine": engine,
         "input_dir": str(paths.input_dir),
         "output_dir": str(paths.output_dir),
-        "calibration_dataset": args.calibration_dataset,
-        "calibration_split": args.calibration_split,
-        "calibration_text_field": args.calibration_text_field,
+        "calibration_dataset": plan["calibration_dataset"],
+        "calibration_split": plan["calibration_split"],
+        "calibration_text_field": plan["calibration_text_field"],
         "num_calibration_samples": args.num_calibration_samples,
-        "max_seq_length": args.max_seq_length,
+        "max_seq_length": plan["max_seq_length"],
         "calibration_batch_size": args.calibration_batch_size,
         "ignore": plan["ignore"],
         "preset": plan["preset"],
         "hf_id": plan["hf_id"],
         "source_model_reference": plan["source_model_reference"],
         "scheme": "NVFP4A16",
-        "calibration_required": False,
+        "calibration_required": plan["calibration_required"],
         "recipe_path": str(paths.recipe_path),
         "recipe_reference": RECIPE_REFERENCE,
         "recipe_yaml_sha256": plan["recipe_yaml_sha256"],
@@ -421,7 +423,9 @@ def run_driver_subprocess(
         trace_path=trace_path,
         interval_seconds=interval_seconds,
     )
-    proc = subprocess.Popen(list(gate.command), text=True)
+    # Data-aware rounding downloads its pinned chats; weights stay local.
+    env = {**os.environ, "HF_HUB_OFFLINE": "0"}
+    proc = subprocess.Popen(list(gate.command), text=True, env=env)
     abort_sample: dict[str, Any] = {}
 
     def on_abort(sample: dict[str, Any]) -> None:
@@ -624,6 +628,7 @@ def build_plan(
 ) -> dict[str, Any]:
     selected = getattr(args, "preset", None)
     preset = load_preset(selected or "gemma-4-31B-it")
+    observer = getattr(args, "weight_observer", None) or preset.nvfp4_rounding
     plan = {
         "created_at": utc_now(),
         "preset": preset.name,
@@ -631,20 +636,28 @@ def build_plan(
         "engine": engine,
         "input_dir": str(paths.input_dir),
         "output_dir": str(paths.output_dir),
-        "calibration_dataset": args.calibration_dataset,
-        "calibration_split": args.calibration_split,
-        "calibration_text_field": args.calibration_text_field,
+        "calibration_dataset": "HuggingFaceH4/ultrachat_200k"
+        if observer != "memoryless_mse"
+        else args.calibration_dataset,
+        "calibration_split": "test_sft"
+        if observer != "memoryless_mse"
+        else args.calibration_split,
+        "calibration_text_field": "messages"
+        if observer != "memoryless_mse"
+        else args.calibration_text_field,
         "num_calibration_samples": args.num_calibration_samples,
-        "max_seq_length": args.max_seq_length,
+        "max_seq_length": args.max_seq_length
+        if observer == "memoryless_mse"
+        else max(args.max_seq_length, 2048),
         "calibration_batch_size": args.calibration_batch_size,
         "ignore": effective_ignore(args.ignore, preset=preset),
         "scheme": "NVFP4A16",
-        "calibration_required": False,
+        "calibration_required": observer != "memoryless_mse",
         "targets": ["Linear"],
         "bypass_divisibility_checks": False,
         # Error-minimizing scales: about 12% less squared weight error than
         # min/max at the same size, still without calibration data.
-        "weight_observer": getattr(args, "weight_observer", None) or "memoryless_mse",
+        "weight_observer": observer,
         "trust_remote_code": bool(args.trust_remote_code),
         "recipe_reference": RECIPE_REFERENCE,
         "source_model_reference": getattr(args, "source_model_reference", None)
@@ -1169,6 +1182,39 @@ if plan["weight_observer"] == "imatrix_mse":
     scheme.weights.observer = "imatrix_mse"
     scheme.weights.observer_kwargs = {"norm": 2.4, "maxshrink": 0.5, "grid": 50, "patience": 10}
     groups = {"config_groups": {"group_0": scheme}}
+if plan["weight_observer"] == "gptq":
+    from compressed_tensors.utils import match_named_modules
+    from datasets import load_dataset
+    from kleinpanic import nvfp4_gptq
+    from llmcompressor.observers import Observer
+
+    chats = load_dataset(
+        "HuggingFaceH4/ultrachat_200k",
+        split=f"test_sft[:{plan['num_calibration_samples']}]",
+        revision="8049631c405ae6576f93f445c6b8166f76f5505a",
+    )
+    tokenizer = getattr(processor, "tokenizer", processor)
+    batches = [
+        tokenizer.apply_chat_template(chat["messages"], return_dict=True, return_tensors="pt")["input_ids"][:, : plan["max_seq_length"]].to(model.device)
+        for chat in chats
+    ]
+    layers = dict(match_named_modules(model, ["Linear"], plan["ignore"]))
+    nvfp4_gptq.apply(model, layers, batches, memory=0.75 * (torch.cuda.mem_get_info()[0] if torch.cuda.is_available() else 4e9))
+    torch.cuda.empty_cache()
+
+    @Observer.register("gptq")
+    class _Chosen(Observer):
+        # The weights already sit on the grid; hand back the scales that made it.
+        def get_min_max(self, observed):
+            scales, shared = self.module()._nvfp4_scales
+            edge = nvfp4_gptq.LARGEST * scales / shared
+            return -edge, edge
+
+        def get_global_min_max(self, observed):
+            edge = nvfp4_gptq.LARGEST * nvfp4_gptq.SCALE_MAX / self.module()._nvfp4_scales[1]
+            edge = torch.tensor([edge], device=observed.device)
+            return -edge, edge
+
 recipe = QuantizationModifier(
     ignore=plan["ignore"],
     bypass_divisibility_checks=plan["bypass_divisibility_checks"],
@@ -1182,6 +1228,10 @@ oneshot(
 for layer in model.modules():
     if hasattr(layer, "_imatrix_importance"):
         del layer._imatrix_importance
+    if hasattr(layer, "_nvfp4_scales"):
+        want = layer._nvfp4_scales[0]
+        assert torch.equal(layer.weight_scale.float().reshape(want.shape), want), "scales changed"
+        del layer._nvfp4_scales
 model.save_pretrained(plan["output_dir"], save_compressed=True)
 processor.save_pretrained(plan["output_dir"])
 """

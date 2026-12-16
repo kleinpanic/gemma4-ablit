@@ -506,6 +506,22 @@ STREAMS, CHUNK = 6, 64 << 20
 
 
 def _fetch(directory, end, local, remote):
+    """Resume through dropped networks; give up after five tries with no progress."""
+    had, stuck = -1, 0
+    while True:
+        try:
+            return _fetch_once(directory, end, local, remote)
+        except BrevError as exc:
+            have = sum(p.stat().st_size for p in local.iterdir() if p.is_file())
+            stuck = 0 if have > had else stuck + 1
+            had = have
+            if stuck == 5 or time.time() >= end - 120:
+                raise
+            print(f"Download interrupted, resuming: {exc}", flush=True)
+            _wait(end, 20)
+
+
+def _fetch_once(directory, end, local, remote):
     """Download a checkpoint folder, pulling large files over several streams.
 
     One SSH stream is far slower than most links, and the rental bills by the
@@ -543,7 +559,8 @@ def _fetch(directory, end, local, remote):
         for line in sorted(listing.splitlines()):
             name, size = line.rsplit(" ", 1)
             target = local / name
-            _require(Path(name).name == name and not target.is_symlink(), "Bad name")
+            if Path(name).name != name or target.is_symlink():
+                raise ValueError("unsafe remote file name")
             with target.open("ab") as output:
                 offsets = iter(range(output.tell(), int(size), CHUNK))
                 waiting = deque()
@@ -557,7 +574,12 @@ def _fetch(directory, end, local, remote):
                         )
                     if not waiting:
                         break
-                    output.write(waiting.popleft().result())
+                    try:
+                        output.write(waiting.popleft().result())
+                    except BrevError:
+                        for queued in waiting:
+                            queued.cancel()
+                        raise
     _transfer(directory, end, local, remote)
 
 
@@ -733,7 +755,8 @@ def _recover(directory, *, launch=False):
             (stage / "artifact").mkdir(exist_ok=True)
             try:
                 _fetch(directory, work, stage / "artifact", "artifact/")
-            except CommandFailed:
+            except BrevError:
+                # Includes reaching work_end: recovery still has its own reserve.
                 print("Early BF16 download interrupted; will resume", flush=True)
             continue
         _wait(work, 30)

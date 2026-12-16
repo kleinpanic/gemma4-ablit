@@ -19,6 +19,7 @@ import tempfile
 import time
 import urllib.request
 from concurrent.futures import ThreadPoolExecutor, as_completed
+from contextlib import contextmanager
 from pathlib import Path
 
 VLLM = "0.35.0"
@@ -182,11 +183,18 @@ def _wait_ready(server, deadline: float) -> None:
 
 def _evaluate(root: Path, out: Path, target: dict, prompts, deadline, suites=None):
     """Serialize on the GPU: an early run and the main one may overlap."""
+    with _gpu(root):
+        _evaluate_locked(root, out, target, prompts, deadline, suites)
+
+
+@contextmanager
+def _gpu(root: Path):
+    """One user of the GPU at a time, whether testing or converting."""
     import fcntl
 
     with (root / "gpu.lock").open("a") as lock:
         fcntl.flock(lock, fcntl.LOCK_EX)
-        _evaluate_locked(root, out, target, prompts, deadline, suites)
+        yield
 
 
 def _evaluate_locked(
@@ -369,7 +377,7 @@ def family(root: Path) -> None:
                 made = root / "nvfp4" / name if renew else home / "nvfp4"
                 made.parent.mkdir(exist_ok=True)
                 venv = ".venv-unified" if "12B" in name else ".venv"
-                with (home / "quantize.log").open("w") as log:
+                with _gpu(root), (home / "quantize.log").open("w") as log:
                     subprocess.run(
                         [
                             *(str(root / venv / "bin/python"), "-m"),

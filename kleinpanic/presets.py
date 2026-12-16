@@ -118,6 +118,9 @@ class GemmaModelPreset:
     # direction without also pushing past zero, which cost the 12B 5 points of
     # MMLU-Pro accuracy.
     edit_strength: float = 1.0
+    # How NVFP4 values are chosen: "memoryless_mse" needs no data, "gptq" runs
+    # ordinary chats and corrects later weights for each rounding error.
+    nvfp4_rounding: str = "memoryless_mse"
     num_key_value_heads: int | None = None
     num_global_key_value_heads: int | None = None
     sliding_window: int | None = None

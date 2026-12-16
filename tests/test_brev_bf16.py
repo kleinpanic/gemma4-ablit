@@ -390,7 +390,7 @@ def test_failure(lab, flag):
     else:
         assert "brev delete w1" in calls()
     if flag == "exhaust":
-        assert calls().count(":lab/artifact/") == 3
+        assert calls().count(":lab/artifact/") == 18
 
 
 def test_retry_cleanup_and_expired_recovery(lab):

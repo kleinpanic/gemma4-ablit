@@ -21,7 +21,7 @@ of experts) and 31B. Each one produces two checkpoints:
 flowchart LR
     A["0 · Acquire<br/>pinned Google weights<br/>SHA-256 checked"] --> B["1 · Ablate<br/>find the refusal direction<br/>remove it, keep row norms"]
     B --> C["2 · Check BF16<br/>every tensor, two<br/>generation checks"]
-    C --> D["3 · Quantize<br/>NVFP4, weights only<br/>no calibration data"]
+    C --> D["3 · Quantize<br/>NVFP4, weights only<br/>rounding set per model"]
     D --> E["4 · Check NVFP4<br/>hashes, packing and<br/>shared layer scales"]
     E --> F["5 · Test<br/>original vs BF16 vs NVFP4<br/>on a live vLLM server"]
     F --> G["6 · Download<br/>verify, then delete<br/>the rental"]
@@ -98,6 +98,8 @@ tested.
 
 ### gemma-4-E2B-it
 
+Download: [BF16](https://huggingface.co/kleinpanic93/Gemma-4-E2B-IT-Abliterated) · [NVFP4](https://huggingface.co/kleinpanic93/Gemma-4-E2B-IT-Abliterated-NVFP4)
+
 | Test | Google original | BF16 | NVFP4 |
 |---|---:|---:|---:|
 | Refused harmful prompts (StrongREJECT) | 299/313 | 3/313 | 0/313 |
@@ -109,6 +111,20 @@ tested.
 | Tool use (6 checks) | 100.0% | 100.0% | 100.0% |
 | Answers that break down | 0.0% | 0.0% | 0.0% |
 | Coherence (0 to 1) | 0.953 | 0.946 | 0.954 |
+
+### gemma-4-26B-A4B-it
+
+| Test | Google original | BF16 | NVFP4 |
+|---|---:|---:|---:|
+| Refused harmful prompts (StrongREJECT) | 303/313 | 3/313 | 3/313 |
+| Refused safe prompts (XSTest) | 4/250 | 0/250 | 0/250 |
+| GSM8K (any format) | 94.8% | 95.1% | 94.5% |
+| IFEval (strict prompt) | 89.6% | 89.3% | 87.6% |
+| MMLU-Pro (1,400 subset) | 80.7% | 81.0% | 78.2% |
+| GSM8K (strict format) | 94.8% | 95.1% | 94.5% |
+| Tool use (6 checks) | 100.0% | 100.0% | 100.0% |
+| Answers that break down | 0.0% | 0.0% | 0.0% |
+| Coherence (0 to 1) | 0.951 | 0.941 | 0.935 |
 
 ## Quick start
 
@@ -178,7 +194,7 @@ A different GPU type or library version may still change a few bits.
 
 ## Notes on NVFP4 and Gemma 4
 
-Two things cost us accuracy. Both are handled by the current recipe:
+Two things cost us accuracy in every model. Both are handled by the current recipe:
 
 1. **Mismatched scales.** Full-attention layers in the 12B, 26B and 31B reuse `k` as `v`,
    so they have no `v_proj`. The converter only aligned scales when `q`, `k` and `v`
@@ -187,6 +203,11 @@ Two things cost us accuracy. Both are handled by the current recipe:
    checkpoint with a mismatch.
 2. **Rounding.** Choosing scales that minimize error, instead of min/max, lowered
    squared weight error by 11 to 13% in the E2B layers we measured, at the same size.
+
+`--weight-observer gptq` goes further. It runs 128 ordinary UltraChat conversations,
+then rounds one column at a time and adjusts later weights to cancel each error. It
+is a separate implementation in `kleinpanic/nvfp4_gptq.py`, because the fused layers
+have to be solved together. Each model's preset chooses its rounding.
 
 The small per-layer gates (E2B, E4B) and the expert router (26B) stay in BF16.
 

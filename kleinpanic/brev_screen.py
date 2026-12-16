@@ -254,7 +254,7 @@ def models() -> Panel:
             if brev_release.published(name, entry)
             else Text("ready", "green")
             if not problems
-            else Text("needs tests", "grey62")
+            else Text("untested", "grey62")
             if waiting
             else Text("below limit", "yellow")
         )
