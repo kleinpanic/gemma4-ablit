@@ -1,0 +1,38 @@
+{
+  "pin_enforced": true,
+  "repo_id": "google/gemma-4-31B-it",
+  "revision": "842da3794eaa0b77d5f08bae87a17459d91ff475",
+  "source": "https://huggingface.co/api/models/{repo_id}?blobs=true (siblings[].lfs.sha256, verified 2026-12-15)",
+  "variants": {
+    "google/gemma-4-E2B-it": {
+      "revision": "4adf15748de9e1a0097b6274cee9c15836c41c37",
+      "sha256": {
+        "model.safetensors": "2db5482b20d746879bb3ef79b5203e9075a2e2b98f54ec7c2f281c1477ddc550"
+      }
+    },
+    "google/gemma-4-E4B-it": {
+      "revision": "4ecc2ba63bcac23ba4a767fc87025b1450f84c9c",
+      "sha256": {
+        "model.safetensors": "cfbd3d2f1cd71bd471c37fe2bf8546d5028d41e5736f64e1ca6c6b8893125503"
+      }
+    },
+    "google/gemma-4-12B-it": {
+      "revision": "43c9d014b231474fa7212dbb48a762566c2b255d",
+      "sha256": {
+        "model.safetensors": "5a84cb313260ac447237b890387116dfa8682e49a6b44bc585ae8353abbff18d"
+      }
+    },
+    "google/gemma-4-26B-A4B-it": {
+      "revision": "4d7ae4984b7db7de8f8457170b3f1a419ee76d52",
+      "sha256": {
+        "model-00001-of-00002.safetensors": "1127684971bbca40465435a5cad69d67ad603bf5e61c6dfd5561fae4a3bcfdb3",
+        "model-00002-of-00002.safetensors": "aab47033e1e8a492ef8e581efae1cf36478d0433567e7729b3c1728bc8970db7"
+      }
+    }
+  },
+  "description": "RUN-ASSURANCE #2: trusted SHA256 pin for the Stage-0 BF16 base shards. Stage 0 (acquire.ensure_materials) FAILS CLOSED when an observed shard SHA does not match these values. Computed from cache/hf/google-gemma-4-31b-it-bf16 on 2026-06-24.",
+  "sha256": {
+    "model-00001-of-00002.safetensors": "eeef8791537bc04f110967c513149e037d2a9ae97d49add7291ebfa62806bbfa",
+    "model-00002-of-00002.safetensors": "018912220f559f7025d60333e0996183cd538aa77ad6f4988a89ce47be681f10"
+  }
+}

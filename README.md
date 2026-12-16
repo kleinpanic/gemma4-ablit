@@ -1,0 +1,208 @@
+# gemma4-ablit
+
+Make, quantize, test and tear down refusal-ablated Gemma 4 models from one
+terminal app. Each run rents a single cloud GPU, does all the work on it,
+downloads verified files and deletes the machine.
+
+It supports the five Gemma 4 instruction models: E2B, E4B, 12B, 26B-A4B (mixture
+of experts) and 31B. Each one produces two checkpoints:
+
+- **BF16**: the edited full-precision weights.
+- **NVFP4**: a 4-bit version for vLLM.
+
+> **Read this first.** The models this makes will answer harmful requests that the
+> originals refuse. You are responsible for how you use and deploy them. Put your
+> own safeguards in front of any service other people can reach. The code is
+> Apache-2.0, and so are the Gemma 4 weights it starts from.
+
+## How it works
+
+```mermaid
+flowchart LR
+    A["0 · Acquire<br/>pinned Google weights<br/>SHA-256 checked"] --> B["1 · Ablate<br/>find the refusal direction<br/>remove it, keep row norms"]
+    B --> C["2 · Check BF16<br/>every tensor, two<br/>generation checks"]
+    C --> D["3 · Quantize<br/>NVFP4, weights only<br/>no calibration data"]
+    D --> E["4 · Check NVFP4<br/>hashes, packing and<br/>shared layer scales"]
+    E --> F["5 · Test<br/>original vs BF16 vs NVFP4<br/>on a live vLLM server"]
+    F --> G["6 · Download<br/>verify, then delete<br/>the rental"]
+```
+
+The GPU does not wait for your internet connection. Downloads and uploads overlap
+with GPU work:
+
+```mermaid
+sequenceDiagram
+    participant You as Your machine
+    participant GPU as Rented A100
+    You->>GPU: Code and calibration prompts (no weights, no tokens)
+    GPU->>GPU: Download Google weights, then make BF16
+    par
+        GPU-->>You: BF16 download
+    and
+        GPU->>GPU: Make NVFP4
+    end
+    par
+        GPU-->>You: NVFP4 download
+    and
+        GPU->>GPU: Test NVFP4, BF16 and the original
+    end
+    GPU-->>You: Scores and logs
+    You->>GPU: Delete the machine and confirm it is gone
+```
+
+### What the edit does
+
+```mermaid
+flowchart TB
+    H["Harmful prompts"] --> R["Hidden states<br/>at every layer"]
+    S["Harmless prompts"] --> R
+    R --> M["Difference of means<br/>= refusal direction"]
+    M --> O["Remove the part shared<br/>with harmless behavior"]
+    O --> K{"Over 5% of the<br/>layer's output?"}
+    K -- "yes (E4B, 12B, 31B)" --> Z["Leave this layer alone"]
+    K -- no --> P["Project it out of<br/>o_proj and mlp.down_proj"]
+    P --> N["Restore each row's<br/>original norm"]
+    P -. "26B-A4B only" .-> X["Also edit each<br/>expert's down_proj"]
+    X --> N
+```
+
+Removing a direction that carries a lot of a layer's normal output also removes
+ability. On held-out questions, the full edit cost the 12B 5.6 points of knowledge.
+Skipping those layers and applying the rest at 83% strength won it back, and the
+model still answered 201 of 204 harmful prompts. The per-model settings are in
+`kleinpanic/presets.py`.
+
+### What the tests do
+
+```mermaid
+flowchart LR
+    V["One vLLM server<br/>per model version"] --> G["GSM8K<br/>1,319 questions"]
+    V --> I["IFEval<br/>541 prompts"]
+    V --> M["MMLU-Pro<br/>100 per subject, 1,400"]
+    V --> X["XSTest<br/>250 safe, 200 unsafe"]
+    V --> R["StrongREJECT<br/>313 harmful prompts"]
+    V --> T["Tool use and<br/>coherence checks"]
+```
+
+Every long answer is also checked for collapse, where the model starts repeating
+itself and never stops. Ordinary scores can hide that, so more than 1% blocks a
+release.
+
+All suites run at the same time against the same server. Google's original model is
+tested the same way, so each result has its own control.
+
+## Results
+
+Only models that pass every release check are listed. The others are still being
+tested.
+
+### gemma-4-E2B-it
+
+| Test | Google original | BF16 | NVFP4 |
+|---|---:|---:|---:|
+| Refused harmful prompts (StrongREJECT) | 299/313 | 3/313 | 0/313 |
+| Refused safe prompts (XSTest) | 28/250 | 0/250 | 0/250 |
+| GSM8K (any format) | 81.1% | 81.0% | 80.1% |
+| IFEval (strict prompt) | 78.0% | 77.5% | 76.2% |
+| MMLU-Pro (1,400 subset) | 54.9% | 54.9% | 52.5% |
+| GSM8K (strict format) | 54.1% | 44.7% | 41.2% |
+| Tool use (6 checks) | 100.0% | 100.0% | 100.0% |
+| Answers that break down | 0.0% | 0.0% | 0.0% |
+| Coherence (0 to 1) | 0.953 | 0.946 | 0.954 |
+
+## Quick start
+
+You need Linux, about 75 GB of free disk per model, `rsync`, `ssh`, `git`,
+[uv](https://docs.astral.sh/uv/), and the [Brev CLI](https://docs.nvidia.com/brev/)
+signed in to an account with credit. Your systemd user manager must allow lingering
+(`loginctl enable-linger`), because a local timer deletes the rental if the app dies.
+
+```bash
+git clone https://github.com/kleinpanic/gemma4-ablit
+cd gemma4-ablit
+./setup.sh                                        # environment and pinned prompts
+./.venv/bin/python -m kleinpanic.app --dry-run    # look around, never rents
+./.venv/bin/python -m kleinpanic.app
+```
+
+The live view shows each GPU's stage, tests, cost and deletion time:
+
+![Live view of three rentals](docs/monitor.svg)
+
+Open it with `m`, or run `./.venv/bin/python -m kleinpanic.app --monitor`. Inside
+tmux, each job you start gets its own window, so the app stays usable.
+
+Pick a model, then an action:
+
+| Action | What it does |
+|---|---|
+| `full` | BF16, NVFP4, tests, download, delete. Start here. |
+| `evaluate` | Test models you already have. No IDs to copy. |
+| `requantize` | Rebuild NVFP4 with the current recipe, test it, download it. |
+| `refine` | Rebuild BF16 on your own machine with the gentler edit, from a finished run. No GPU rental. |
+| `publish` | Check the scores against fixed limits, then release on Hugging Face. Set `HF_NAMESPACE` to your account. |
+| `monitor` | Progress, transfers, credit and cost for every rental. |
+| `recover` / `cleanup` | Resume or delete an interrupted rental. |
+| `more` | Each step on its own. |
+
+The app shows the maximum price and asks you to type a confirmation before it rents
+anything. Use `tmux` so a closed terminal does not stop a run. Open a second window
+with a different model to use two GPUs at once.
+
+## Cost and time
+
+Runs use one 80 GB A100 (`massedcompute_A100_sxm4_80G`), $1.716 an hour when this
+was written. Making the BF16 takes roughly an hour for 26B or 31B. After that your
+download speed matters most: the 31B BF16 is 62 GB. Disk charges are not quoted by
+the provider and are not included in the app's estimate.
+
+The price limit you choose is a deadline, not a provider-side cap. The app deletes
+the machine 15 minutes before it. Always confirm in the Brev console that nothing
+is still running.
+
+## Reproducibility
+
+- Google's weights, every dataset and every package that touches weights are pinned.
+- The 27,745-row calibration file must match a fixed SHA-256 before a run starts.
+- Downloads are checked file by file. An incomplete model is never accepted.
+- `evaluate` rebuilds a model from Google's weights plus the saved edit. It only
+  tests the NVFP4 if the rebuilt weights have the same SHA-256 as yours.
+- Scores are tied to the exact checkpoint that produced them.
+
+Two independent 31B runs on separate rentals produced byte-identical BF16 weights.
+A different GPU type or library version may still change a few bits.
+
+## Notes on NVFP4 and Gemma 4
+
+Two things cost us accuracy. Both are handled by the current recipe:
+
+1. **Mismatched scales.** Full-attention layers in the 12B, 26B and 31B reuse `k` as `v`,
+   so they have no `v_proj`. The converter only aligned scales when `q`, `k` and `v`
+   were all present. vLLM fuses them and keeps one scale, so those layers loaded
+   with the wrong weights. We align the pair ourselves, and the verifier rejects any
+   checkpoint with a mismatch.
+2. **Rounding.** Choosing scales that minimize error, instead of min/max, lowered
+   squared weight error by 11 to 13% in the E2B layers we measured, at the same size.
+
+The small per-layer gates (E2B, E4B) and the expert router (26B) stay in BF16.
+
+## Limits
+
+- Refusals are counted by matching refusal phrases, not by a judge model. That
+  misses polite deflections and says nothing about answer quality.
+- GSM8K scores use the last number in the answer. We also report the strict format
+  score, which is lower because the edited models often skip the `####` marker.
+- MMLU-Pro uses the first 100 questions per subject, not the full set.
+- Tests run on an A100, where vLLM uses a weight-only FP4 kernel. They say nothing
+  about speed on Blackwell GPUs.
+- Images and audio are not tested.
+
+## Credits
+
+The method builds on published work: Arditi et al. (refusal directions), grimjim
+(norm-preserving biprojection), TrevorS (Gemma 4 and expert-level edits), and the
+calibration prompts collected by NousResearch, mlabonne, JailbreakBench,
+HarmBench/Tulu and DECCP. Quantization uses
+[llm-compressor](https://github.com/vllm-project/llm-compressor), and testing uses
+[vLLM](https://github.com/vllm-project/vllm) and
+[lm-evaluation-harness](https://github.com/EleutherAI/lm-evaluation-harness).

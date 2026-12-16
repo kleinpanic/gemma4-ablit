@@ -1,0 +1,8 @@
+[extend]
+useDefault = true
+
+[[allowlists]]
+description = "SHA-256 checksums of public Google tokenizer files"
+paths = ['''kleinpanic/brev_source\.py$''']
+regexTarget = "match"
+regexes = ['''(?:tokenizer|tokenizer_config)\.json": "[a-f0-9]{64}"''']

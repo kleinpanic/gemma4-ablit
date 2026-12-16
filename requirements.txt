@@ -1,0 +1,15 @@
+# Brev Ubuntu x86_64 only. Install through scripts/brev_bf16_remote.sh (cu130).
+torch==2.11.0+cu130
+torchvision==0.26.0+cu130
+transformers==5.5.4
+accelerate==1.13.0
+huggingface-hub==1.10.2
+safetensors==0.7.0
+tokenizers==0.22.2
+# Ancillary pins from the project lock, not a historical remote freeze.
+sentencepiece==0.2.2
+protobuf==7.36.2
+pillow==13.0.0
+psutil==7.2.2
+numpy==2.4.4
+rich==15.0.0

@@ -1,0 +1,12 @@
+# Controller only: preparation, checks and the terminal app. No GPU needed.
+transformers==5.5.4
+huggingface-hub==1.10.2
+safetensors==0.7.0
+tokenizers==0.22.2
+sentencepiece==0.2.2
+protobuf==7.36.2
+datasets==4.8.4
+numpy==2.4.4
+rich==15.0.0
+psutil==7.2.2
+pytest==9.0.3

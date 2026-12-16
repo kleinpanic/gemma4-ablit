@@ -1,0 +1,165 @@
+"""Rebuild an accepted BF16 locally with its preset's gentler edit settings.
+
+Excluded tensors return to Google's exact bytes and the rest are softened. No
+edit depends on another, so calibration does not have to be repeated.
+"""
+
+from __future__ import annotations
+
+import hashlib
+import json
+import re
+import secrets
+import shutil
+import time
+import zlib
+from pathlib import Path
+
+import numpy as np
+
+from kleinpanic import brev_bf16 as job
+from kleinpanic import brev_delta as delta
+from kleinpanic import brev_family
+from kleinpanic.abliterate import is_unedited_tensor, soften_edit
+from kleinpanic.presets import load_preset
+
+
+def _restore_tensor(data: np.ndarray, patch: Path) -> None:
+    """Undo one saved difference in place: original = edited - difference."""
+    with patch.open("rb") as changes:
+        for start in range(0, data.size, delta.BLOCK // 2):
+            block = data[start : start + delta.BLOCK // 2]
+            size = int.from_bytes(delta._read(changes, 4), "little")
+            raw = zlib.decompress(delta._read(changes, size))
+            diff = np.frombuffer(raw, "u1").reshape(2, -1).T.copy().view("<u2")
+            block[:] = block - diff.reshape(-1)
+        job._require(not changes.read(1), "Unexpected extra difference data")
+
+
+def _soften_tensor(data: np.memmap, shape, patch: Path, strength: float) -> None:
+    """Replace the full edit with the softer one and write its new difference."""
+    import torch
+
+    def tensor(values):
+        return torch.from_numpy(values.view("<i2")).view(torch.bfloat16).reshape(shape)
+
+    edited = np.array(data)
+    original = edited.copy()
+    _restore_tensor(original, patch)
+    soft = soften_edit(tensor(original), tensor(edited), strength)
+    data[:] = soft.contiguous().view(torch.int16).numpy().view("<u2").reshape(-1)
+    difference = data - original
+    fresh = patch.with_name(patch.name + ".new")
+    with fresh.open("xb") as output:
+        for start in range(0, difference.size, delta.BLOCK // 2):
+            block = difference[start : start + delta.BLOCK // 2]
+            blob = zlib.compress(block.view("u1").reshape(-1, 2).T.tobytes(), 2)
+            output.write(len(blob).to_bytes(4, "little") + blob)
+    fresh.replace(patch)
+
+
+def _zero_patch(size: int, path: Path) -> None:
+    with path.open("xb") as output:
+        for start in range(0, size, delta.BLOCK):
+            blob = zlib.compress(bytes(min(delta.BLOCK, size - start)), 2)
+            output.write(len(blob).to_bytes(4, "little") + blob)
+
+
+def refine(name: str) -> str:
+    """Create a new accepted checkpoint and the differences to rebuild it."""
+    preset = load_preset(name)
+    unedited, strength = preset.unedited_tensors, preset.edit_strength
+    job._require(unedited or strength < 1, f"{name} uses the full edit")
+    entry = brev_family.family()[name]
+    source = job.OUTPUT / entry["bf16"]
+    run = job.RUNS / entry["nonce"]
+    provenance = job._json((source / "artifact/provenance.json").read_text())
+    job._require(not provenance.get("unedited_tensors"), f"{name} is already refined")
+    nonce = secrets.token_hex(10)
+    final = job.OUTPUT / f"{entry['bf16']}-refined"
+    job._require(not final.exists(), f"{final} already exists")
+    stage = job.OUTPUT / f".partial-{nonce}"
+    artifact, home = stage / "artifact", job.RUNS / nonce
+    artifact.mkdir(mode=0o700, parents=True)
+    (home / "delta").mkdir(mode=0o700, parents=True)
+    (home / "bundle").mkdir()
+    shutil.copyfile(run / "bundle/source.json", home / "bundle/source.json")
+    restored = set()
+    for path in sorted((source / "artifact").iterdir()):
+        target = artifact / path.name
+        shutil.copyfile(path, target)
+        if path.suffix != ".safetensors":
+            continue
+        with target.open("rb") as stream:
+            header, index = delta._header(stream)
+        shutil.copyfile(
+            run / "delta" / (path.name + ".header"),
+            home / "delta" / (path.name + ".header"),
+        )
+        for key, info in index.items():
+            if not delta.EDIT.fullmatch(key):
+                continue
+            patch = home / "delta" / key
+            skip = is_unedited_tensor(key, unedited)
+            if not skip and strength == 1:
+                patch.hardlink_to(run / "delta" / key)
+                continue
+            start, stop = info["data_offsets"]
+            data = np.memmap(
+                target,
+                "<u2",
+                "r+",
+                offset=len(header) + start,
+                shape=(stop - start) // 2,
+            )
+            if not skip:
+                shutil.copyfile(run / "delta" / key, patch)
+                _soften_tensor(data, info["shape"], patch, strength)
+                data.flush()
+                continue
+            _restore_tensor(data, run / "delta" / key)
+            data.flush()
+            _zero_patch(stop - start, patch)
+            restored.add(key)
+    job._require(len(restored) == len(unedited), "An excluded edit was not found")
+    count = provenance["modified_tensor_count"] - len(restored)
+    provenance |= {
+        "unedited_tensors": sorted(restored),
+        "edit_strength": strength,
+        "modified_tensor_count": count,
+        "refined_from": entry["manifest_sha256"],
+        "created_at": time.strftime("%Y-%m-%dT%H:%M:%S+00:00", time.gmtime()),
+    }
+    provenance["ega"]["dense_modified_tensor_count"] = count
+    (artifact / "provenance.json").write_text(
+        json.dumps(provenance, indent=2, sort_keys=True) + "\n"
+    )
+    names = [
+        Path(re.split("  ", line, maxsplit=1)[1])
+        for line in (source / "artifact.sha256").read_text().splitlines()
+    ]
+    manifest = job._manifest(artifact, names, float("inf"))
+    (stage / "artifact.sha256").write_text(manifest)
+    for path in artifact.iterdir():
+        if path.suffix != ".safetensors":
+            shutil.copyfile(path, home / "delta" / path.name)
+    for evidence in (
+        "snapshot.json",
+        "calibration-summary.json",
+        "run.json",
+        "oom.json",
+    ):
+        shutil.copyfile(source / evidence, stage / evidence)
+    (stage / "refined.json").write_text(
+        json.dumps(
+            {
+                "preset": name,
+                "nonce": nonce,
+                "manifest_sha256": hashlib.sha256(manifest.encode()).hexdigest(),
+                "refined_from": entry["bf16"],
+            }
+        )
+    )
+    stage.rename(final)
+    job._verify_evidence(final)
+    return final.name
