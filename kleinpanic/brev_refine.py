@@ -78,7 +78,7 @@ def _first_edit(name: str, entry: dict) -> dict:
         if (receipt.get("preset"), receipt.get("checkpoint")) == (
             name,
             first["refined_from"],
-        ):
+        ) and (job.OUTPUT / receipt["checkpoint"]).is_dir():
             return {
                 "bf16": receipt["checkpoint"],
                 **{k: receipt[k] for k in ("nonce", "manifest_sha256")},
