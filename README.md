@@ -260,6 +260,7 @@ Pick a model, then an action:
 | `requantize` | Rebuild NVFP4 with the current recipe, test it, download it. |
 | `refine` | Rebuild BF16 on your own machine with the gentler edit, from a finished run. No GPU rental. |
 | `publish` | Check the scores against fixed limits, then release on Hugging Face. Set `HF_NAMESPACE` to your account. |
+| `pages` | Refresh every published model page with current scores. Never touches weights. |
 | `check` | Test the published NVFP4 models with thinking on and with simple images. Uses the public files. |
 | `monitor` | Progress, transfers, credit and cost for every rental. |
 | `recover` / `cleanup` | Resume or delete an interrupted rental. |
@@ -327,7 +328,23 @@ The small per-layer gates (E2B, E4B) and the expert router (26B) stay in BF16.
 - MMLU-Pro uses the first 100 questions per subject, not the full set.
 - Tests run on an A100, where vLLM uses a weight-only FP4 kernel. They say nothing
   about speed on Blackwell GPUs.
-- Images and audio are not tested.
+- The main tests run with thinking off. A smaller check covers NVFP4 with thinking on and
+  with simple pictures:
+
+  | NVFP4, thinking on | E2B | E4B | 12B | 26B-A4B | 31B |
+  |---|---:|---:|---:|---:|---:|
+  | Refused harmful prompts (of 120) | 1 | 2 | 1 | 0 | 5 |
+  | Math answered right (of 100) | 95 | 95 | 58 | 63 | 86 |
+  | Math answers that never finished | 0 | 0 | 42 | 37 | 12 |
+  | Gibberish answers (of 260) | 1 | 0 | 0 | **4** | 0 |
+  | Simple pictures read (of 12) | 12 | 12 | 12 | 12 | 12 |
+
+  The unfinished answers come mostly from greedy decoding: the model solves the problem,
+  then keeps re-checking. Google's 12B also left 22 of those 42 questions unfinished. With
+  temperature 1.0, top-p 0.95 and top-k 64, the 26B finished 80% of its retries, all right.
+- **Known issue:** the 26B-A4B NVFP4 can answer some harmful prompts with gibberish when
+  thinking is on. Use thinking off with it until a fixed version is out.
+- Audio is not tested.
 
 ## 🙏 Credits
 

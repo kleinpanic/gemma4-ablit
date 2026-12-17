@@ -353,6 +353,7 @@ ACTIONS = (
     ("evaluate", "Test models you already have, then delete the GPU"),
     ("requantize", "Rebuild NVFP4 with the current recipe, test and download it"),
     ("publish", "Check the scores, then release both formats on Hugging Face"),
+    ("pages", "Refresh every published model page; weights stay untouched"),
     ("check", "Test the published NVFP4 models with thinking on and with images"),
     ("monitor", "Live view of every GPU, test, download and cost"),
     ("recover", "Resume an interrupted job"),
@@ -427,6 +428,17 @@ def run_control(preset_name, *, input_func, output, dry_run):
             return brev_family.control(
                 input_func, output, dry_run, requantize=action == "requantize"
             )
+        if action == "pages":
+            from kleinpanic import brev_release
+
+            if dry_run:
+                print("Preview: pages · no upload", file=output)
+                return 0
+            if input_func("Type PUBLISH to update the public pages> ") != "PUBLISH":
+                return 2
+            for repo in brev_release.refresh_cards():
+                print(f"https://huggingface.co/{repo}", file=output)
+            return 0
         if action == "check":
             return brev_family.check(input_func, output, dry_run)
         if action == "monitor":

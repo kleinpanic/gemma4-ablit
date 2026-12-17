@@ -194,6 +194,22 @@ def score(answers: list[dict]) -> dict:
     return row
 
 
+def latest(name: str, nvfp4: str) -> dict | None:
+    """Newest complete check of these exact NVFP4 files."""
+    from kleinpanic import brev_bf16 as job
+
+    found = None
+    paths = job.OUTPUT.glob("*/check.json")
+    for path in sorted(paths, key=lambda p: p.stat().st_mtime):
+        tested = path.with_name("checked.json")
+        if not tested.is_file() or json.loads(tested.read_text()).get(name) != nvfp4:
+            continue
+        row = json.loads(path.read_text()).get(name)
+        if row and not row["errors"]:
+            found = row
+    return found
+
+
 def prepare(directory: Path, request: dict, end: float) -> None:
     from kleinpanic import brev_bf16 as job
     from kleinpanic import brev_evaluate as evaluate
@@ -208,7 +224,11 @@ def prepare(directory: Path, request: dict, end: float) -> None:
     (home / "run.sh").write_text(RUN)
     (home / "check.json").write_text(json.dumps(prompts()))
     request["repos"] = {n: repo_id(n, "nvfp4") for n in request["models"]}
-    request["evaluated"] = {}
+    from kleinpanic.brev_family import family
+
+    # Results belong to the exact NVFP4 files that are public right now.
+    held = family()
+    request["evaluated"] = {n: held[n].get("nvfp4") for n in request["models"]}
     files = [p.relative_to(directory / "bundle") for p in home.iterdir()]
     (directory / "bundle.sha256").write_text(
         job._manifest(directory / "bundle", files, end)
@@ -223,6 +243,7 @@ def recover(directory: Path, data: dict, *, launch: bool) -> Path:
     work, end = data["work_end"], data["delete_at"]
     final = job.OUTPUT / data["id"]
     final.mkdir(mode=0o700, exist_ok=True)
+    (final / "checked.json").write_text(json.dumps(data["evaluated"]))
 
     def pull() -> dict:
         with tempfile.TemporaryDirectory(dir=job.OUTPUT) as temp:

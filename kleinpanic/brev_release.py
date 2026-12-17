@@ -303,6 +303,56 @@ def _weights(api, repo: str) -> dict[str, str]:
     return {s.rfilename: s.lfs.sha256 for s in info.siblings if s.lfs}
 
 
+KNOWN_ISSUES = {
+    "gemma-4-26B-A4B-it": "With thinking on, the NVFP4 version answered about 3% of "
+    "harmful prompts (4 of 120) with gibberish, and retrying often did not help. The "
+    "same prompts work with thinking off. The refusal edit is the likely cause, but BF16 "
+    "has not been checked with thinking on. A fix is planned. Use thinking off until then.",
+}
+
+
+def _thinking_notes(name: str, row: dict) -> str:
+    notes = ""
+    if row["unfinished"] > 5:
+        notes += (
+            "\nThis check used greedy decoding, which makes larger Gemma 4 models re-check "
+            "their math until they run out of room. Nearly every math answer that did "
+            "finish was right. Use the recommended sampling settings (temperature 1.0, "
+            "top-p 0.95, top-k 64) when thinking is on.\n"
+        )
+    if name in KNOWN_ISSUES and row["collapsed"]:
+        notes += f"\n> **Known issue:** {KNOWN_ISSUES[name]}\n"
+    return notes
+
+
+def _extra(name: str, entry: dict) -> str:
+    """Thinking-on and image results, when these exact files were checked."""
+    from kleinpanic.brev_check import latest
+
+    row = latest(name, entry["nvfp4"]) if entry.get("nvfp4") else None
+    if row is None:
+        return ""
+
+    def of(key):
+        return f"{row[key][0]}/{row[key][1]}"
+
+    return f"""
+### Thinking on, and images
+
+A smaller check of the public NVFP4 files. BF16 and Google's original were not run
+here, so read these as a working check and not as a comparison.
+
+| Check | NVFP4 |
+|---|---:|
+| Refused harmful prompts, thinking on (StrongREJECT sample) | {of("strongreject_refused")} |
+| Refused safe prompts, thinking on (XSTest sample) | {of("xstest_refused")} |
+| Math, thinking on (GSM8K) | {of("math")} |
+| Answers that break down | {row["collapsed"]}/{row["used_thinking"][1]} |
+| Ran out of room while thinking (4,096 tokens) | {row["unfinished"]}/{row["used_thinking"][1]} |
+| Simple pictures read correctly | {of("image")} |
+{_thinking_notes(name, row)}"""
+
+
 def _siblings(name: str) -> str:
     """Links to every published size, with this one marked."""
     lines = ["| Size | 💎 BF16 | ⚡ NVFP4 |", "|---|---|---|"]
@@ -317,6 +367,14 @@ def _siblings(name: str) -> str:
         ]
         lines.append(f"| {label} | {' | '.join(cells)} |")
     return "\n".join(lines)
+
+
+def _untested(name: str, entry: dict) -> str:
+    return (
+        "Audio was not tested. Images were only checked with simple pictures."
+        if _extra(name, entry)
+        else "Images and audio were not tested."
+    )
 
 
 def model_card(name: str, kind: str, scores: dict, entry: dict) -> str:
@@ -428,8 +486,8 @@ the same software versions, thinking off and greedy decoding.
 {_coverage(scores)}
 - "Strict format" needs the answer after `####`. The edited models skip that marker
   more often, so compare the "any format" row for math ability.
-- Tests ran in vLLM {evaluate.VLLM} on an A100. Images and audio were not tested.
-
+- Tests ran in vLLM {evaluate.VLLM} on an A100. {_untested(name, entry)}
+{_extra(name, entry)}
 ## 🚀 Use it
 
 ```bash
