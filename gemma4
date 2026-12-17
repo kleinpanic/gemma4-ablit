@@ -1,0 +1,9 @@
+#!/usr/bin/env bash
+# Start the app. The first run sets everything up.
+set -euo pipefail
+cd "$(dirname "$(readlink -f "$0")")"
+if ! ./.venv/bin/python -c 'import torch, transformers, rich' 2>/dev/null; then
+    echo "First run: setting up (a few minutes)."
+    ./setup.sh
+fi
+exec ./.venv/bin/python -m kleinpanic.app "$@"

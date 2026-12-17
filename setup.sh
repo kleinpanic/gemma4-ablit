@@ -18,4 +18,4 @@ for name in harmful harmless; do
         "https://raw.githubusercontent.com/NousResearch/llm-abliteration/$revision/data/$name.parquet"
 done
 sha256sum -c --quiet calibration-sources.sha256
-echo "Ready. Try: ./.venv/bin/python -m kleinpanic.app --dry-run"
+echo "Ready. Try: ./gemma4 --dry-run"

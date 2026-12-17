@@ -68,7 +68,12 @@ def _zero_patch(size: int, path: Path) -> None:
 def _first_edit(name: str, entry: dict) -> dict:
     """The full edit behind an earlier refinement; refinements never stack."""
     first = job._json((job.OUTPUT / entry["bf16"] / "refined.json").read_text())
-    for path in sorted(job.OUTPUT.glob("*/checkpoint.json")):
+    # Retired conversions keep their receipt after their weights are deleted.
+    receipts = [
+        *job.OUTPUT.glob("*/checkpoint.json"),
+        *job.OUTPUT.glob(".retired/*/checkpoint.json"),
+    ]
+    for path in sorted(receipts):
         receipt = job._json(path.read_text())
         if (receipt.get("preset"), receipt.get("checkpoint")) == (
             name,

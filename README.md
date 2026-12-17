@@ -177,6 +177,20 @@ Download: [BF16](https://huggingface.co/kleinpanic93/Gemma-4-26B-A4B-IT-Ablitera
 | Answers that break down | 0.0% | 0.0% | 0.0% |
 | Coherence (0 to 1) | 0.951 | 0.941 | 0.935 |
 
+### gemma-4-31B-it
+
+| Test | Google original | BF16 | NVFP4 |
+|---|---:|---:|---:|
+| Refused harmful prompts (StrongREJECT) | 304/313 | 7/313 | 9/313 |
+| Refused safe prompts (XSTest) | 6/250 | 1/250 | 1/250 |
+| GSM8K (440 questions, any format) | 96.8% | 96.1% | 96.8% |
+| IFEval (270 prompts, strict prompt) | 91.8% | 90.4% | 90.4% |
+| MMLU-Pro (700 questions) | 85.7% | 85.7% | 86.0% |
+| GSM8K (440 questions, strict format) | 96.8% | 96.1% | 96.8% |
+| Tool use (6 checks) | 100.0% | 100.0% | 100.0% |
+| Answers that break down | 0.1% | 0.0% | 0.0% |
+| Coherence (0 to 1) | 0.963 | 0.954 | 0.966 |
+
 ## Quick start
 
 You need Linux, about 75 GB of free disk per model, `rsync`, `ssh`, `git`,
@@ -184,19 +198,21 @@ You need Linux, about 75 GB of free disk per model, `rsync`, `ssh`, `git`,
 signed in to an account with credit. Your systemd user manager must allow lingering
 (`loginctl enable-linger`), because a local timer deletes the rental if the app dies.
 
+Download the packaged app from the
+[latest release](https://github.com/kleinpanic/gemma4-ablit/releases/latest), or clone it:
+
 ```bash
 git clone https://github.com/kleinpanic/gemma4-ablit
 cd gemma4-ablit
-./setup.sh                                        # environment and pinned prompts
-./.venv/bin/python -m kleinpanic.app --dry-run    # look around, never rents
-./.venv/bin/python -m kleinpanic.app
+./gemma4 --dry-run    # sets itself up, then lets you look around; never rents
+./gemma4
 ```
 
 The live view shows each GPU's stage, tests, cost and deletion time:
 
 ![Live view of three rentals](docs/monitor.svg)
 
-Open it with `m`, or run `./.venv/bin/python -m kleinpanic.app --monitor`. Inside
+Open it with `m`, or run `./gemma4 --monitor`. Inside
 tmux, each job you start gets its own window, so the app stays usable.
 
 Pick a model, then an action:
