@@ -345,7 +345,7 @@ _STEPS = """  bf16            Acquire and run BF16 only
   quantize-batch  Convert several on one or two concurrent rentals
   refine          Rebuild BF16 here with the preset's gentler edit, no GPU
   smoke / delta   Two-question GPU check of a recovered BF16
-  pipeline / stage / receipt   Canonical stages on a prepared workspace"""
+"""
 
 
 ACTIONS = (
@@ -441,10 +441,6 @@ def run_control(preset_name, *, input_func, output, dry_run):
                 dry_run,
                 quantize=action == "quantize-batch",
             )
-        if action in {"pipeline", "stage", "receipt"}:
-            from kleinpanic.brev_stage import control
-
-            return control(preset.name, action, input_func, output, dry_run)
         if action == "status":
             _journal_status(preset.name, output)
             return 0

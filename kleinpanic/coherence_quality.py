@@ -31,7 +31,7 @@ Like ``tool_capability.score_tool_capability``, the producer takes a plain
 (``build_served_candidate_generator`` → eval_harness BND-001) WITHOUT adding a new
 external boundary — the call site already lives in that registered boundary.
 
-Design source of truth: ``.planning/audit/2026-06-25-final/COHERENCE-EVAL-SPEC.md``.
+Design source of truth: internal design notes.
 """
 
 from __future__ import annotations

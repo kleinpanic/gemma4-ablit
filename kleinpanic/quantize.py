@@ -42,7 +42,7 @@ NVFP4_MARKER = ".kleinpanic-nvfp4-output"
 # re-exports this constant (single source of truth, no drift). Distinct filename
 # kept identical to the historical literal so existing on-disk fixtures still read.
 PRODUCER_VERIFY_FILENAME = ".kleinpanic-producer-verify.json"
-LEGACY_SPARK_ROOT = "/srv/spark-maker"
+LEGACY_SPARK_ROOT = "output"
 DEFAULT_INPUT_DIR = Path("./output/abliterated/Gemma-4-31B-IT-Abliterated")
 DEFAULT_OUTPUT_DIR = Path("./output/quantized/Gemma-4-31B-IT-NVFP4-Abliterated")
 DEFAULT_DATASET = "mit-han-lab/pile-val-backup"

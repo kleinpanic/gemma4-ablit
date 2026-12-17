@@ -2654,7 +2654,7 @@ def rewrite_safetensors_shards(
         # state_dict and what safetensors actually wrote. The preserved
         # model.safetensors.index.json relies on shard key-sets being unchanged;
         # if they diverge, the index is stale. Per
-        # .planning/research/grounding-transformers-api.md §4.
+        # internal design notes §4.
         with safe_open(str(shard_out_path), framework="pt", device="cpu") as written:
             on_disk_keys = set(written.keys())
         expected_keys = set(tensors.keys())
@@ -2783,7 +2783,7 @@ def build_method_divergences(
     Two deliberate method choices diverge from TrevorS/Heretic precedent. They
     are not bugs — they are locked decisions that must travel with the artifact
     so its published lineage is honest about where we differ. See
-    .planning/research/grounding-abliteration-math.md §4 (layer selection) and
+    internal design notes §4 (layer selection) and
     §5 (calibration size). Each entry carries a non-empty ``reference_source``;
     the honest-lineage invariant test asserts that.
     """
@@ -2824,7 +2824,7 @@ def build_method_divergences(
             "rationale": preserved_rationale,
             "reference_source": (
                 "raw-Sumandora inference.py (hooks all layers); huihui-ai v1; "
-                ".planning/research/layer-ablation-range/RESEARCH.md §2"
+                "internal design notes §2"
             ),
         },
         {
@@ -2836,7 +2836,7 @@ def build_method_divergences(
                 "tied to the VALID-02 reasoning-mode split"
             ),
             "reference_source": (
-                ".planning/research/grounding-abliteration-math.md §5"
+                "internal design notes §5"
             ),
         },
     ]
@@ -3954,7 +3954,7 @@ def _format_layer_span(layers: Sequence[int]) -> str:
 #
 # Activates only when ``preset.use_ega=True``. Reference: TrevorS
 # ``scripts/ega.py`` (commit 8dc644d) — see
-# ``.planning/research/grounding-ega-moe-abliteration.md`` for the full algorithm
+# internal design notes for the full algorithm
 # spec. EGA reuses the SAME per-layer projected refusal direction from dense
 # biprojection AND the SAME ``remove_direction_preserve_row_norm`` kernel;
 # router hooks SELECT which experts to ablate (top-K by

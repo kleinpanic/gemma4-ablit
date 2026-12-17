@@ -125,7 +125,7 @@ def load_model_and_tokenizer(
         "trust_remote_code": trust_remote_code,
         "local_files_only": local_files_only,
         # Gemma 3/4 IT model-card pattern; required for batched decoder-only
-        # generation. Per .planning/research/grounding-transformers-api.md §7.
+        # generation. Per internal design notes §7.
         "padding_side": "left",
     }
     tokenizer_kwargs.update(_tokenizer_extra_special_tokens_kwargs(model_id))
@@ -133,7 +133,7 @@ def load_model_and_tokenizer(
     # fall back to AutoTokenizer for text-only models or when no processor exists.
     # AutoProcessor sometimes wraps a tokenizer attribute; unwrap when present so
     # downstream tokenizer-shaped callers keep working.
-    # Per .planning/research/grounding-transformers-api.md §1.
+    # Per internal design notes §1.
     processor_loader = getattr(transformers, "AutoProcessor", None)
     tokenizer: Any = None
     if processor_loader is not None:
@@ -185,7 +185,7 @@ def load_model_and_tokenizer(
         # GPU memory and warns to set offload_buffers=True. On 128 GB shared
         # CPU+GPU memory this is the correct mode (no real GPU-vs-CPU divide
         # to honor) and silences the warning. Per
-        # .planning/research/grounding-transformers-api.md.
+        # internal design notes
         "offload_buffers": True,
     }
     if torch_dtype is not None:
