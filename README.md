@@ -1,9 +1,17 @@
-# gemma4-ablit
+<p align="center"><img src="docs/banner.svg" alt="gemma4-ablit" width="100%"></p>
+
+<h1 align="center">gemma4-ablit</h1>
+
+<div align="center">
 
 [![CI](https://github.com/kleinpanic/gemma4-ablit/actions/workflows/ci.yml/badge.svg)](https://github.com/kleinpanic/gemma4-ablit/actions/workflows/ci.yml)
 [![Release](https://img.shields.io/github/v/release/kleinpanic/gemma4-ablit)](https://github.com/kleinpanic/gemma4-ablit/releases/latest)
 [![License](https://img.shields.io/badge/license-Apache--2.0-blue)](LICENSE)
 [![Models](https://img.shields.io/badge/%F0%9F%A4%97%20models-10-yellow)](https://huggingface.co/collections/kleinpanic93/gemma4-abliterated-6a17d7f1d5abb8b8941690bb)
+
+[🤗 Models](https://huggingface.co/collections/kleinpanic93/gemma4-abliterated-6a17d7f1d5abb8b8941690bb) · [📦 Download](https://github.com/kleinpanic/gemma4-ablit/releases/latest) · [🚀 Quick start](#-quick-start) · [📊 Results](#-results) · [🧠 How it works](#-how-it-works) · [📝 Changelog](CHANGELOG.md) · [🤝 Contributing](CONTRIBUTING.md)
+
+</div>
 
 Make, quantize, test and tear down refusal-ablated Gemma 4 models from one
 terminal app. Each run rents a single cloud GPU, does all the work on it,
@@ -22,7 +30,7 @@ of experts) and 31B. Each one produces two checkpoints:
 
 ![The app's home screen](docs/home.svg)
 
-## Models
+## 🤗 Models
 
 | Model | Download | Math | Instructions | Knowledge | Refuses harmful |
 |---|---|---|---|---|---|
@@ -34,13 +42,9 @@ of experts) and 31B. Each one produces two checkpoints:
 
 Scores read **Google's original / BF16 / NVFP4**. Math is GSM8K, instructions is
 IFEval and knowledge is MMLU-Pro, all in percent. The last column counts refusals of
-313 harmful prompts. [Every score is below](#results).
+313 harmful prompts. [Every score is below](#-results).
 
-**Jump to:** [How it works](#how-it-works) · [Quick start](#quick-start) ·
-[Results](#results) · [Cost](#cost-and-time) · [Reproducibility](#reproducibility) ·
-[Limits](#limits)
-
-## How it works
+## 🧠 How it works
 
 ```mermaid
 flowchart LR
@@ -130,7 +134,7 @@ release.
 All suites run at the same time against the same server. Google's original model is
 tested the same way, so each result has its own control.
 
-## Results
+## 📊 Results
 
 All models are in the
 [Gemma4-Abliterated collection](https://huggingface.co/collections/kleinpanic93/gemma4-abliterated-6a17d7f1d5abb8b8941690bb).
@@ -223,7 +227,7 @@ Download: [BF16](https://huggingface.co/kleinpanic93/Gemma-4-31B-IT-Abliterated)
 
 </details>
 
-## Quick start
+## 🚀 Quick start
 
 You need Linux, about 75 GB of free disk per model, `rsync`, `ssh`, `git`,
 [uv](https://docs.astral.sh/uv/), and the [Brev CLI](https://docs.nvidia.com/brev/)
@@ -265,7 +269,7 @@ The app shows the maximum price and asks you to type a confirmation before it re
 anything. Use `tmux` so a closed terminal does not stop a run. Open a second window
 with a different model to use two GPUs at once.
 
-## Cost and time
+## 💵 Cost and time
 
 Runs use one 80 GB A100 (`massedcompute_A100_sxm4_80G`), $1.716 an hour when this
 was written. Making the BF16 takes roughly an hour for 26B or 31B. After that your
@@ -276,7 +280,7 @@ The price limit you choose is a deadline, not a provider-side cap. The app delet
 the machine 15 minutes before it. Always confirm in the Brev console that nothing
 is still running.
 
-## Reproducibility
+## 🔁 Reproducibility
 
 - Google's weights, every dataset and every package that touches weights are pinned.
 - Those pins stay put even when GitHub flags an update, because a new version can
@@ -292,7 +296,7 @@ is still running.
 Two independent 31B runs on separate rentals produced byte-identical BF16 weights.
 A different GPU type or library version may still change a few bits.
 
-## Notes on NVFP4 and Gemma 4
+## 🧩 Notes on NVFP4 and Gemma 4
 
 Two things cost us accuracy in every model. Both are handled by the current recipe:
 
@@ -314,7 +318,7 @@ of its full-attention layers in BF16, so the file is 13 GB instead of 8 GB.
 
 The small per-layer gates (E2B, E4B) and the expert router (26B) stay in BF16.
 
-## Limits
+## ⚠️ Limits
 
 - Refusals are counted by matching refusal phrases, not by a judge model. That
   misses polite deflections and says nothing about answer quality.
@@ -325,7 +329,7 @@ The small per-layer gates (E2B, E4B) and the expert router (26B) stay in BF16.
   about speed on Blackwell GPUs.
 - Images and audio are not tested.
 
-## Credits
+## 🙏 Credits
 
 The method builds on published work: Arditi et al. (refusal directions), grimjim
 (norm-preserving biprojection), TrevorS (Gemma 4 and expert-level edits), and the
@@ -334,3 +338,14 @@ HarmBench/Tulu and DECCP. Quantization uses
 [llm-compressor](https://github.com/vllm-project/llm-compressor), and testing uses
 [vLLM](https://github.com/vllm-project/vllm) and
 [lm-evaluation-harness](https://github.com/EleutherAI/lm-evaluation-harness).
+
+## 🔗 Links
+
+| | |
+|---|---|
+| 🤗 All models | [Gemma4-Abliterated collection](https://huggingface.co/collections/kleinpanic93/gemma4-abliterated-6a17d7f1d5abb8b8941690bb) |
+| 📦 Packaged app | [Latest release](https://github.com/kleinpanic/gemma4-ablit/releases/latest) |
+| 🐛 Bugs | [Open an issue](https://github.com/kleinpanic/gemma4-ablit/issues/new/choose) |
+| 🔒 Security | [Policy](SECURITY.md) |
+| 🌐 Originals | [Google's Gemma 4 on Hugging Face](https://huggingface.co/google) |
+| ⚙️ Serving | [vLLM documentation](https://docs.vllm.ai) |

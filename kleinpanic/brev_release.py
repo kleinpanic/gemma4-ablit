@@ -21,6 +21,13 @@ from kleinpanic.presets import NVFP4_KEEP, load_preset
 NAMESPACE = os.environ.get("HF_NAMESPACE", "kleinpanic93")
 COLLECTION = "Gemma4-Abliterated"
 CODE = "https://github.com/kleinpanic/gemma4-ablit"
+BANNER = (
+    "https://raw.githubusercontent.com/kleinpanic/gemma4-ablit/main/docs/banner.svg"
+)
+COLLECTION_URL = (
+    "https://huggingface.co/collections/kleinpanic93/"
+    "gemma4-abliterated-6a17d7f1d5abb8b8941690bb"
+)
 ABILITY = {
     "GSM8K (any format)": "gsm8k:exact_match,flexible-extract",
     "IFEval (strict prompt)": "ifeval:prompt_level_strict_acc,none",
@@ -296,6 +303,22 @@ def _weights(api, repo: str) -> dict[str, str]:
     return {s.rfilename: s.lfs.sha256 for s in info.siblings if s.lfs}
 
 
+def _siblings(name: str) -> str:
+    """Links to every published size, with this one marked."""
+    lines = ["| Size | 💎 BF16 | ⚡ NVFP4 |", "|---|---|---|"]
+    for other, entry in brev_family.family().items():
+        if other != name and not published(other, entry):
+            continue
+        variant = load_preset(other).family_variant
+        label = f"**{variant}** (this model)" if other == name else variant
+        cells = [
+            f"[{repo_id(other, k).split('/')[1]}](https://huggingface.co/{repo_id(other, k)})"
+            for k in ("bf16", "nvfp4")
+        ]
+        lines.append(f"| {label} | {' | '.join(cells)} |")
+    return "\n".join(lines)
+
+
 def model_card(name: str, kind: str, scores: dict, entry: dict) -> str:
     preset = load_preset(name)
     nvfp4 = kind == "nvfp4"
@@ -318,7 +341,7 @@ def model_card(name: str, kind: str, scores: dict, entry: dict) -> str:
         else ""
     )
     recipe = (
-        "\n## Quantization\n\nWeight-only NVFP4 (`NVFP4A16`) made with llm-compressor. "
+        "\n## ⚡ Quantization\n\nWeight-only NVFP4 (`NVFP4A16`) made with llm-compressor. "
         f"{_rounding(entry)} The output head, vision, audio, embeddings"
         + (" and the expert router" if preset.is_moe else "")
         + (
@@ -379,7 +402,11 @@ tags:
 {model_index(name, kind, scores)}
 ---
 
+<p align="center"><img src="{BANNER}" alt="gemma4-ablit" width="100%"></p>
+
 # {this.split("/")[1]}
+
+[💻 Code]({CODE}) · [📦 App]({CODE}/releases/latest) · [🤗 All sizes]({COLLECTION_URL}) · [🌐 Google's original](https://huggingface.co/{preset.hf_id}) · [🐛 Report a problem]({CODE}/issues)
 
 {summary}
 
@@ -389,7 +416,7 @@ tags:
 
 Other format: [{other}](https://huggingface.co/{other})
 
-## Results
+## 📊 Results
 
 Google's original model and both versions were tested the same way, with
 the same software versions, thinking off and greedy decoding.
@@ -403,7 +430,7 @@ the same software versions, thinking off and greedy decoding.
   more often, so compare the "any format" row for math ability.
 - Tests ran in vLLM {evaluate.VLLM} on an A100. Images and audio were not tested.
 
-## Use it
+## 🚀 Use it
 
 ```bash
 vllm serve {this} \\
@@ -411,7 +438,7 @@ vllm serve {this} \\
   --enable-auto-tool-choice --tool-call-parser gemma4
 ```
 {direct}
-## How it was made
+## 🧠 How it was made
 
 1. Compare the model's hidden states on harmful and harmless prompts to find the
    direction that drives refusals.
@@ -422,10 +449,14 @@ vllm serve {this} \\
 Embeddings, the output head and the vision and audio parts are unchanged. Code, pins
 and steps to reproduce it: [{CODE.split("/")[-1]}]({CODE}).
 {recipe}
-## Checks
+## ✅ Checks
 
 Every published file matches its recorded SHA-256. Source
 revision and build settings are in {"`nvfp4-provenance.json`" if nvfp4 else "`provenance.json`"}.
+
+## 🤗 All sizes
+
+{_siblings(name)}
 
 Built by {NAMESPACE} on published work by Arditi et al., grimjim, TrevorS,
 NousResearch and mlabonne.
@@ -532,6 +563,37 @@ def publish(name: str, *, public: bool, output=None) -> list[str]:
         receipt.write_text(
             json.dumps({k: entry[k] for k in ("bf16", "nvfp4")} | {"repos": done})
         )
+    return done
+
+
+def refresh_cards() -> list[str]:
+    """Rewrite the pages of published models; never touches weights."""
+    from huggingface_hub import HfApi
+
+    api = HfApi()
+    job._require(api.whoami()["name"] == NAMESPACE, "Wrong Hugging Face account")
+    done = []
+    for name, entry in brev_family.family().items():
+        if not published(name, entry):
+            continue
+        for kind in ("bf16", "nvfp4"):
+            repo = repo_id(name, kind)
+            held, hashes = _weights(api, repo), _checkpoint(entry, kind)[1]
+            job._require(
+                all(
+                    held.get(k) == v
+                    for k, v in hashes.items()
+                    if k.endswith(".safetensors")
+                ),
+                f"{repo} holds other weights than these scores describe",
+            )
+            api.upload_file(
+                path_or_fileobj=model_card(name, kind, entry["scores"], entry).encode(),
+                path_in_repo="README.md",
+                repo_id=repo,
+                commit_message="Update the model page",
+            )
+            done.append(repo)
     return done
 
 
