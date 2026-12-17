@@ -214,6 +214,32 @@ def model_index(name: str, kind: str, scores: dict) -> str:
     return "\n".join(lines)
 
 
+def overview_markdown() -> str:
+    """One row per published model: links, then original / BF16 / NVFP4 scores."""
+    lines = [
+        "| Model | Download | Math | Instructions | Knowledge | Refuses harmful |",
+        "|---|---|---|---|---|---|",
+    ]
+    for name, entry in brev_family.family().items():
+        if not published(name, entry):
+            continue
+        scores = entry["scores"]
+        cells = [
+            " / ".join(f"{scores[k][metric(scores, key)] * 100:.1f}" for k in KINDS)
+            for key in ABILITY.values()
+        ]
+        refused = " / ".join(
+            str(refusal_rate(scores[k], "strongreject")[0]) for k in KINDS
+        )
+        links = " · ".join(
+            f"[{label}](https://huggingface.co/{repo_id(name, kind)})"
+            for kind, label in (("bf16", "BF16"), ("nvfp4", "NVFP4"))
+        )
+        variant = load_preset(name).family_variant
+        lines.append(f"| **{variant}** | {links} | {' | '.join(cells)} | {refused} |")
+    return "\n".join(lines)
+
+
 def _coverage(scores: dict) -> str:
     if all(metric(scores, key) == key for key in ABILITY.values()):
         return (

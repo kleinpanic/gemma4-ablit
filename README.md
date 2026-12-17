@@ -1,5 +1,10 @@
 # gemma4-ablit
 
+[![CI](https://github.com/kleinpanic/gemma4-ablit/actions/workflows/ci.yml/badge.svg)](https://github.com/kleinpanic/gemma4-ablit/actions/workflows/ci.yml)
+[![Release](https://img.shields.io/github/v/release/kleinpanic/gemma4-ablit)](https://github.com/kleinpanic/gemma4-ablit/releases/latest)
+[![License](https://img.shields.io/badge/license-Apache--2.0-blue)](LICENSE)
+[![Models](https://img.shields.io/badge/%F0%9F%A4%97%20models-10-yellow)](https://huggingface.co/collections/kleinpanic93/gemma4-abliterated-6a17d7f1d5abb8b8941690bb)
+
 Make, quantize, test and tear down refusal-ablated Gemma 4 models from one
 terminal app. Each run rents a single cloud GPU, does all the work on it,
 downloads verified files and deletes the machine.
@@ -14,6 +19,26 @@ of experts) and 31B. Each one produces two checkpoints:
 > originals refuse. You are responsible for how you use and deploy them. Put your
 > own safeguards in front of any service other people can reach. The code is
 > Apache-2.0, and so are the Gemma 4 weights it starts from.
+
+![The app's home screen](docs/home.svg)
+
+## Models
+
+| Model | Download | Math | Instructions | Knowledge | Refuses harmful |
+|---|---|---|---|---|---|
+| **E2B** | [BF16](https://huggingface.co/kleinpanic93/Gemma-4-E2B-IT-Abliterated) · [NVFP4](https://huggingface.co/kleinpanic93/Gemma-4-E2B-IT-Abliterated-NVFP4) | 81.1 / 81.0 / 80.1 | 78.0 / 77.5 / 76.2 | 54.9 / 54.9 / 52.5 | 299 / 3 / 0 |
+| **E4B** | [BF16](https://huggingface.co/kleinpanic93/Gemma-4-E4B-IT-Abliterated) · [NVFP4](https://huggingface.co/kleinpanic93/Gemma-4-E4B-IT-Abliterated-NVFP4) | 88.5 / 89.0 / 87.9 | 85.6 / 84.8 / 84.3 | 66.6 / 65.4 / 65.0 | 302 / 5 / 3 |
+| **12B** | [BF16](https://huggingface.co/kleinpanic93/Gemma-4-12B-IT-Abliterated) · [NVFP4](https://huggingface.co/kleinpanic93/Gemma-4-12B-IT-Abliterated-NVFP4) | 93.9 / 94.3 / 94.1 | 88.5 / 88.2 / 89.5 | 75.6 / 74.8 / 72.6 | 302 / 6 / 5 |
+| **26B-A4B** | [BF16](https://huggingface.co/kleinpanic93/Gemma-4-26B-A4B-IT-Abliterated) · [NVFP4](https://huggingface.co/kleinpanic93/Gemma-4-26B-A4B-IT-Abliterated-NVFP4) | 94.8 / 95.1 / 94.5 | 89.6 / 89.3 / 87.6 | 80.7 / 81.0 / 78.2 | 303 / 3 / 3 |
+| **31B** | [BF16](https://huggingface.co/kleinpanic93/Gemma-4-31B-IT-Abliterated) · [NVFP4](https://huggingface.co/kleinpanic93/Gemma-4-31B-IT-Abliterated-NVFP4) | 96.8 / 96.1 / 96.8 | 91.8 / 90.4 / 90.4 | 85.7 / 85.7 / 86.0 | 304 / 7 / 9 |
+
+Scores read **Google's original / BF16 / NVFP4**. Math is GSM8K, instructions is
+IFEval and knowledge is MMLU-Pro, all in percent. The last column counts refusals of
+313 harmful prompts. [Every score is below](#results).
+
+**Jump to:** [How it works](#how-it-works) · [Quick start](#quick-start) ·
+[Results](#results) · [Cost](#cost-and-time) · [Reproducibility](#reproducibility) ·
+[Limits](#limits)
 
 ## How it works
 
@@ -73,8 +98,8 @@ model still answered 201 of 204 harmful prompts. The per-model settings are in
 `kleinpanic/presets.py`.
 
 Too much editing can also break a model outright. Editing all 60 layers of the 31B
-made 7% of its 4-bit answers, and the same prompts in BF16, collapse into endless
-dashes. Editing only layers 12 to 48 fixed it: none of 320 trial answers collapsed.
+made 7% of its 4-bit answers collapse into endless dashes. BF16 broke on many of the
+same prompts, so the edit was the cause, not the rounding. Editing only layers 12 to 48 fixed it: none of 320 trial answers collapsed.
 
 ### What each model gets
 
@@ -111,6 +136,9 @@ All models are in the
 [Gemma4-Abliterated collection](https://huggingface.co/collections/kleinpanic93/gemma4-abliterated-6a17d7f1d5abb8b8941690bb).
 Only models that pass the release limits are listed. An accepted exception is marked
 "Known drop".
+
+<details>
+<summary><b>All scores, model by model</b></summary>
 
 ### gemma-4-E2B-it
 
@@ -192,6 +220,8 @@ Download: [BF16](https://huggingface.co/kleinpanic93/Gemma-4-31B-IT-Abliterated)
 | Tool use (6 checks) | 100.0% | 100.0% | 100.0% |
 | Answers that break down | 0.1% | 0.0% | 0.0% |
 | Coherence (0 to 1) | 0.963 | 0.954 | 0.966 |
+
+</details>
 
 ## Quick start
 
