@@ -411,6 +411,17 @@ def _validate_on_disk_weights(
         report["skipped_reason"] = "unparseable layer span"
         return report
 
+    if provenance.get("edited_layers"):
+        # A refined checkpoint keeps only part of the calibrated range.
+        try:
+            kept = _parse_layer_span(provenance["edited_layers"])
+        except ValueError:
+            kept = []
+        if not kept or not set(kept) <= set(span):
+            errors.append("on-disk weight check: invalid edited_layers")
+            report["skipped_reason"] = "invalid edited layers"
+            return report
+        span = kept
     expected_count = TENSORS_PER_LAYER * len(span)
     report["expected_modified_tensor_count"] = expected_count
     expected_names = _expected_modified_tensor_names(span)
