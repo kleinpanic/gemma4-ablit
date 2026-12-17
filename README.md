@@ -179,6 +179,8 @@ Download: [BF16](https://huggingface.co/kleinpanic93/Gemma-4-26B-A4B-IT-Ablitera
 
 ### gemma-4-31B-it
 
+Download: [BF16](https://huggingface.co/kleinpanic93/Gemma-4-31B-IT-Abliterated) · [NVFP4](https://huggingface.co/kleinpanic93/Gemma-4-31B-IT-Abliterated-NVFP4)
+
 | Test | Google original | BF16 | NVFP4 |
 |---|---:|---:|---:|
 | Refused harmful prompts (StrongREJECT) | 304/313 | 7/313 | 9/313 |
