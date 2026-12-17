@@ -224,6 +224,7 @@ Pick a model, then an action:
 | `requantize` | Rebuild NVFP4 with the current recipe, test it, download it. |
 | `refine` | Rebuild BF16 on your own machine with the gentler edit, from a finished run. No GPU rental. |
 | `publish` | Check the scores against fixed limits, then release on Hugging Face. Set `HF_NAMESPACE` to your account. |
+| `check` | Test the published NVFP4 models with thinking on and with simple images. Uses the public files. |
 | `monitor` | Progress, transfers, credit and cost for every rental. |
 | `recover` / `cleanup` | Resume or delete an interrupted rental. |
 | `more` | Each step on its own. |

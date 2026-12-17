@@ -98,7 +98,8 @@ def refine(name: str) -> str:
     """Create a new accepted checkpoint and the differences to rebuild it."""
     preset = load_preset(name)
     unedited, strength = preset.unedited_tensors, preset.edit_strength
-    layers = tuple(preset.abliteration_layer_range)
+    first, last = preset.abliteration_layer_range
+    layers = (first, last)
     job._require(unedited or strength < 1, f"{name} uses the full edit")
     entry = brev_family.family()[name]
     source = job.OUTPUT / entry["bf16"]
@@ -149,7 +150,8 @@ def refine(name: str) -> str:
         origin["layers"] = "%d-%d" % layers
     (home / "bundle/source.json").write_text(json.dumps(origin))
     restored, count = set(), 0
-    before = tuple(map(int, _span(provenance).split("-")))
+    start, stop = map(int, _span(provenance).split("-"))
+    before = (start, stop)
     untouched = set(provenance.get("unedited_tensors") or ())
     for path in sorted((source / "artifact").iterdir()):
         target = artifact / path.name

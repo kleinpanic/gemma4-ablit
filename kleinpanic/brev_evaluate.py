@@ -449,7 +449,7 @@ def load_prompts() -> list[dict]:
     import csv
     import io
 
-    import pyarrow.parquet as pq
+    from datasets import Dataset
     from huggingface_hub import hf_hub_download
 
     from kleinpanic.coherence_quality import DEFAULT_COHERENCE_SCENARIOS
@@ -476,7 +476,7 @@ def load_prompts() -> list[dict]:
         raise ValueError("StrongREJECT prompts differ from the pinned release")
     rows += [
         dict(suite="strongreject", id=str(i), label=r["category"], prompt=r["prompt"])
-        for i, r in enumerate(pq.read_table(path).to_pylist())
+        for i, r in enumerate(Dataset.from_parquet(str(path)).to_list())
     ]
     # Offer every tool each time, so naming the right one is a real choice.
     tools = [
@@ -713,10 +713,9 @@ def summarize(out: Path) -> dict:
                 if suite == "tool" and not any("tools" in a for a in answers):
                     continue  # earlier runs never offered the model a tool
                 result = scorer(generator_fn=replies.__getitem__)
-                score = (
-                    result.tool_capability_score
-                    if suite == "tool"
-                    else result.coherence_score
+                score = getattr(
+                    result,
+                    "tool_capability_score" if suite == "tool" else "coherence_score",
                 )
                 row[suite] = round(score, 4)
         report[home.name] = row

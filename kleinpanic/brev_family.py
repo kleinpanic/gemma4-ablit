@@ -159,6 +159,10 @@ def test_options(name: str) -> dict:
 
 
 def prepare(directory: Path, request: dict, end: float) -> None:
+    if request.get("check"):
+        from kleinpanic import brev_check
+
+        return brev_check.prepare(directory, request, end)
     entries = family()
     bundle = directory / "bundle"
     files = [Path("family.json")]
@@ -229,6 +233,10 @@ def recover(directory: Path, data: dict, *, launch: bool) -> Path:
     work, end = data["work_end"], data["delete_at"]
     job._wait_for_ssh(directory, work if launch else end)
     data = job._load(directory)
+    if data.get("check"):
+        from kleinpanic import brev_check
+
+        return brev_check.recover(directory, data, launch=launch)
     final = job.OUTPUT / data["id"]
     final.mkdir(mode=0o700, exist_ok=True)
     (final / "evaluated.json").write_text(json.dumps(data["evaluated"], indent=1))
@@ -295,6 +303,37 @@ def _collect_requantized(directory, data, final, work) -> None:
         new = fetch_requantized(directory, data["id"], name, entry, work)
         data["evaluated"][name] = {**entry, "nvfp4": new, "replaced": entry["nvfp4"]}
         (final / "evaluated.json").write_text(json.dumps(data["evaluated"], indent=1))
+
+
+def check(read, output, dry_run) -> int:
+    """Thinking-on and image checks of the published NVFP4 models."""
+    from kleinpanic.brev_control import start
+    from kleinpanic.brev_release import published
+
+    names = [n for n, e in family().items() if published(n, e)]
+    job._require(names, "Publish a model first")
+    nonce = job.secrets.token_hex(10)
+    print(
+        f"Thinking-on and image checks of {', '.join(names)}, downloaded from "
+        f"Hugging Face.\nOne {job.TYPE} for at most 1 hour, up to ${job.MAX_RATE} "
+        "compute plus unquoted disk charges. It is deleted when done.",
+        file=output,
+    )
+    if dry_run:
+        return 0
+    token = f"RENT AND DELETE bf16-{nonce}"
+    if read(f"Type {token}> ") != token:
+        return 2
+    request = dict(
+        action="evaluate",
+        check=True,
+        preset=names[0],
+        models=names,
+        nonce=nonce,
+        accept_unquoted_disk=True,
+    )
+    start(job.MAX_RATE, request, output)
+    return 0
 
 
 def control(read, output, dry_run, *, requantize=False) -> int:

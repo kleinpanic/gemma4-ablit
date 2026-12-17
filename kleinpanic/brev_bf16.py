@@ -897,7 +897,7 @@ def _start(quote, cap, *, request=None):
     org = _org(end)
     smoke = request and request["action"] == "smoke"
     evaluation = request and request["action"] == "evaluate"
-    if evaluation:
+    if request and evaluation:
         from kleinpanic.brev_family import prepare
 
         prepare(directory, request, end)

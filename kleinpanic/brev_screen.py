@@ -173,7 +173,7 @@ def rental(data, seen, now, limit=9) -> Panel:
         if data.get("models")
         else data["preset"].removeprefix("gemma-4-")
     )
-    rows = [_steps(names, active), Text(what, "bold")]
+    rows: list = [_steps(names, active), Text(what, "bold")]
     facts = Table.grid(padding=(0, 2))
     if count:
         facts.add_row("Progress", _bar(*count), f"{count[0]:,} / {count[1]:,}")
@@ -221,7 +221,9 @@ def models() -> Panel:
         ("Refuses harmful", "right"),
         ("Release", "left"),
     ):
-        grid.add_column(name, justify=justify, no_wrap=True)
+        grid.add_column(
+            name, justify="right" if justify == "right" else "left", no_wrap=True
+        )
     for name, entry in brev_family.family().items():
         scores = entry.get("scores", {})
 

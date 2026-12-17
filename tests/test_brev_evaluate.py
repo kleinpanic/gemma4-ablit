@@ -218,3 +218,12 @@ def test_launch_appends_extra_models_already_on_the_rental(tmp_path, monkeypatch
         "gemma-4-E2B-it-base",
         "x-base",
     ]
+
+
+def test_rental_commands_are_explicit_and_stay_on_loopback(tmp_path):
+    """BND-025: argv lists only, one local server, no outside listener."""
+    command = ev.serve_command(tmp_path, "m", "nvfp4")
+    assert all(isinstance(part, str) for part in command)
+    assert command[command.index("--host") + 1] == "127.0.0.1"
+    suite = ev.lm_eval_command(tmp_path, "m", "ifeval", tmp_path)
+    assert any("base_url=http://127.0.0.1:" in part for part in suite)
