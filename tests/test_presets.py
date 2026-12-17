@@ -105,7 +105,7 @@ def test_31B_preset_matches_v1_defaults():
     # V1 abliterate.py defaults (full-range switch 2026-06-24, lyf-v1/raw-Sumandora
     # precedent — operator-directed for maximal bare-compliance):
     assert abliterate.DEFAULT_LAYER_RANGE == "0-59"
-    assert p.abliteration_layer_range == (0, 59)
+    assert p.abliteration_layer_range == (12, 48)
     assert p.num_hidden_layers == 60
     # V1 quantize.py defaults:
     assert quantize.DEFAULT_DATASET == "mit-han-lab/pile-val-backup"

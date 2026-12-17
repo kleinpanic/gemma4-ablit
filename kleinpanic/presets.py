@@ -69,6 +69,18 @@ from typing import Optional
 from kleinpanic.token_config import GEMMA4_TOKEN_CONFIG
 
 
+NVFP4_KEEP: tuple[str, ...] = (
+    "re:.*vision.*",
+    "re:.*audio.*",
+    "lm_head",
+    "re:.*embed.*",
+    # Tiny E2B/E4B per-layer gates and the 26B expert router steer whole
+    # layers. Keeping them in BF16 costs well under 1% of the checkpoint.
+    "re:.*per_layer.*",
+    "re:.*router.*",
+)
+
+
 @dataclass(frozen=True)
 class GemmaModelPreset:
     """All knobs the V2 pipeline needs for one Gemma-4 family member.
@@ -137,16 +149,7 @@ class GemmaModelPreset:
     calibration_dataset: str = "mit-han-lab/pile-val-backup"
     calibration_samples: int = 128
     calibration_batch_size: int = 1
-    nvfp4_ignore_patterns: tuple[str, ...] = (
-        "re:.*vision.*",
-        "re:.*audio.*",
-        "lm_head",
-        "re:.*embed.*",
-        # Tiny E2B/E4B per-layer gates and the 26B expert router steer whole
-        # layers. Keeping them in BF16 costs well under 1% of the checkpoint.
-        "re:.*per_layer.*",
-        "re:.*router.*",
-    )
+    nvfp4_ignore_patterns: tuple[str, ...] = NVFP4_KEEP
 
     # --- Evaluation ---
     max_eval_samples: int = 100
@@ -180,19 +183,13 @@ GEMMA_PRESETS: dict[str, GemmaModelPreset] = {
         has_vision=True,
         has_audio=False,
         max_position_embeddings=GEMMA4_TOKEN_CONFIG.context_window("gemma-4-31B-it"),
-        abliteration_layer_range=(
-            0,
-            59,
-        ),  # all 60 layers 0-59; lyf-v1/raw-Sumandora full-range precedent (huihui v1 shipped it); operator-directed for maximal bare-compliance
+        # Editing all 60 layers made 7% of answers collapse into dashes, even at
+        # 83% strength. On 320 prompts outside the tests, 12-48 collapsed in none.
+        abliteration_layer_range=(12, 48),
         use_ega=False,
         # Same rule as the 12B: skip edits above a 5% share of the layer output.
         edit_strength=0.83,
         unedited_tensors=(
-            "1.self_attn.o_proj",
-            "3.self_attn.o_proj",
-            "5.self_attn.o_proj",
-            "6.self_attn.o_proj",
-            "10.self_attn.o_proj",
             "20.self_attn.o_proj",
             "26.mlp.down_proj",
             "28.mlp.down_proj",
@@ -268,6 +265,15 @@ GEMMA_PRESETS: dict[str, GemmaModelPreset] = {
         use_ega=False,
         # Chosen on MMLU-Pro questions and refusal prompts kept out of the tests.
         edit_strength=0.83,
+        # Best tested so far: MMLU-Pro 71.0 against 70.6 by answer letter before.
+        nvfp4_rounding="gptq",
+        # Full NVFP4 loses too much knowledge (4.6 points), so the widest matrices
+        # and the full-attention layers stay in BF16. The file grows by half.
+        nvfp4_ignore_patterns=(
+            *NVFP4_KEEP,
+            r"re:.*layers\.(5|11|17|23|29|35|41|47)\.self_attn.*",
+            r"re:.*language_model.*mlp\.down_proj.*",
+        ),
         unedited_tensors=(
             "9.mlp.down_proj",
             "10.mlp.down_proj",
@@ -314,6 +320,8 @@ GEMMA_PRESETS: dict[str, GemmaModelPreset] = {
         use_ega=False,
         # Same rule as the 12B: skip edits above a 5% share of the layer output.
         edit_strength=0.65,
+        # Plain rounding lost 3.7 points of IFEval here; GPTQ lost 1.3.
+        nvfp4_rounding="gptq",
         unedited_tensors=(
             "1.self_attn.o_proj",
             "5.self_attn.o_proj",

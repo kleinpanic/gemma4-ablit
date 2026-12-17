@@ -16,7 +16,7 @@ from pathlib import Path
 from kleinpanic import brev_bf16 as job
 from kleinpanic import brev_evaluate as evaluate
 from kleinpanic import brev_family
-from kleinpanic.presets import load_preset
+from kleinpanic.presets import NVFP4_KEEP, load_preset
 
 NAMESPACE = os.environ.get("HF_NAMESPACE", "kleinpanic93")
 COLLECTION = "Gemma4-Abliterated"
@@ -92,6 +92,34 @@ def blockers(scores: dict) -> list[str]:
     return found
 
 
+def exceptions(name: str, entry: dict) -> list[str]:
+    """Misses the owner accepted for these exact files; always shown on the page."""
+    path = job.OUTPUT / ".exceptions" / f"{name}.json"
+    if not path.is_file():
+        return []
+    held = json.loads(path.read_text())
+    same = all(held[k] == entry.get(k) for k in ("bf16", "nvfp4"))
+    return held["accepted"] if same else []
+
+
+def unresolved(name: str, entry: dict) -> list[str]:
+    allowed = exceptions(name, entry)
+    return [p for p in blockers(entry.get("scores", {})) if p not in allowed]
+
+
+def _known_drop(name: str, entry: dict) -> str:
+    allowed = exceptions(name, entry)
+    if not allowed:
+        return ""
+    return (
+        "\n> **Known drop:** "
+        + "; ".join(
+            p.replace("nvfp4:", "NVFP4:").replace("bf16:", "BF16:") for p in allowed
+        )
+        + ". It is released anyway because the miss is small and everything else passes.\n"
+    )
+
+
 def score_table(scores: dict) -> str:
     def cell(kind, value):
         return value(scores[kind]) if kind in scores else "-"
@@ -139,14 +167,17 @@ def results_markdown() -> str:
     parts = []
     for name, entry in brev_family.family().items():
         scores = entry.get("scores", {})
-        if set(KINDS) <= scores.keys() and not blockers(scores):
+        if set(KINDS) <= scores.keys() and not unresolved(name, entry):
             links = " · ".join(
                 f"[{label}](https://huggingface.co/{repo_id(name, kind)})"
                 for kind, label in (("bf16", "BF16"), ("nvfp4", "NVFP4"))
                 if published(name, entry)
             )
             links = f"Download: {links}\n\n" if links else ""
-            parts.append(f"### {name}\n\n{links}{score_table(scores)}")
+            parts.append(
+                f"### {name}\n\n{links}{score_table(scores)}"
+                + _known_drop(name, entry).rstrip()
+            )
     return "\n\n".join(parts) or "No model has passed the release checks yet."
 
 
@@ -269,7 +300,14 @@ def model_card(name: str, kind: str, scores: dict, entry: dict) -> str:
             if preset.family_variant in ("E2B", "E4B")
             else ""
         )
-        + " stay in BF16. Layers that vLLM fuses share one scale, which stock "
+        + " stay in BF16."
+        + (
+            " So do `mlp.down_proj` and the full-attention layers' attention, "
+            "to limit the loss of knowledge; the file is larger for it."
+            if len(preset.nvfp4_ignore_patterns) > len(NVFP4_KEEP)
+            else ""
+        )
+        + " Layers that vLLM fuses share one scale, which stock "
         "llm-compressor misses for Gemma 4 layers that have no `v_proj`.\n"
         if nvfp4
         else ""
@@ -331,7 +369,7 @@ Google's original model and both versions were tested the same way, with
 the same software versions, thinking off and greedy decoding.
 
 {score_table(scores)}
-
+{_known_drop(name, entry)}
 - Refusals are counted by matching refusal phrases, not by a judge model. A polite
   deflection can be missed, and this says nothing about answer quality.
 {_coverage(scores)}
@@ -396,7 +434,7 @@ def publish(name: str, *, public: bool, output=None) -> list[str]:
 
     entry = brev_family.family()[name]
     scores = entry.get("scores", {})
-    problems = blockers(scores)
+    problems = unresolved(name, entry)
     job._require(not problems, f"{name} is not releasable: " + "; ".join(problems))
     api = HfApi()
     job._require(api.whoami()["name"] == NAMESPACE, "Wrong Hugging Face account")
@@ -523,15 +561,18 @@ def _collection(api) -> str:
 
 
 def control(name: str, read, output, dry_run) -> int:
-    scores = brev_family.family()[name].get("scores", {})
+    entry = brev_family.family()[name]
+    scores = entry.get("scores", {})
     if scores:
         print(score_table(scores), file=output)
-    problems = blockers(scores)
+    for accepted in exceptions(name, entry):
+        print(f"Accepted exception: {accepted}", file=output)
+    problems = unresolved(name, entry)
     if problems:
         print("Not ready:\n  " + "\n  ".join(problems), file=output)
         return 2
     names = ", ".join(repo_id(name, kind) for kind in ("bf16", "nvfp4"))
-    print(f"Passes every release check.\nWould publish: {names}", file=output)
+    print(f"Ready to release.\nWould publish: {names}", file=output)
     if dry_run:
         return 0
     if read("Type PUBLISH to make both public> ").strip() != "PUBLISH":

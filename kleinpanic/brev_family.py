@@ -21,7 +21,6 @@ ORDER = (
     "gemma-4-26B-A4B-it",
     "gemma-4-31B-it",
 )
-RESERVE = 300  # evaluation evidence is megabytes, not checkpoints
 
 
 def _json(path: Path):

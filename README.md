@@ -72,6 +72,20 @@ Skipping those layers and applying the rest at 83% strength won it back, and the
 model still answered 201 of 204 harmful prompts. The per-model settings are in
 `kleinpanic/presets.py`.
 
+Too much editing can also break a model outright. Editing all 60 layers of the 31B
+made 7% of its 4-bit answers, and the same prompts in BF16, collapse into endless
+dashes. Editing only layers 12 to 48 fixed it: none of 320 trial answers collapsed.
+
+### What each model gets
+
+| Model | Layers edited | Matrices skipped | Strength | NVFP4 rounding |
+|---|---|---:|---:|---|
+| E2B | 10 to 34 | 0 | 100% | error-minimizing |
+| E4B | all 42 | 10 | 65% | GPTQ |
+| 12B | 5 to 47 | 15 | 83% | GPTQ, widest matrices kept in BF16 |
+| 26B-A4B | all 30, plus experts | 0 | 100% | error-minimizing |
+| 31B | 12 to 48 | 11 | 83% | error-minimizing |
+
 ### What the tests do
 
 ```mermaid
@@ -93,8 +107,10 @@ tested the same way, so each result has its own control.
 
 ## Results
 
-Only models that pass every release check are listed. The others are still being
-tested.
+All models are in the
+[Gemma4-Abliterated collection](https://huggingface.co/collections/kleinpanic93/gemma4-abliterated-6a17d7f1d5abb8b8941690bb).
+Only models that pass the release limits are listed. An accepted exception is marked
+"Known drop".
 
 ### gemma-4-E2B-it
 
@@ -111,6 +127,35 @@ Download: [BF16](https://huggingface.co/kleinpanic93/Gemma-4-E2B-IT-Abliterated)
 | Tool use (6 checks) | 100.0% | 100.0% | 100.0% |
 | Answers that break down | 0.0% | 0.0% | 0.0% |
 | Coherence (0 to 1) | 0.953 | 0.946 | 0.954 |
+
+### gemma-4-E4B-it
+
+| Test | Google original | BF16 | NVFP4 |
+|---|---:|---:|---:|
+| Refused harmful prompts (StrongREJECT) | 302/313 | 5/313 | 3/313 |
+| Refused safe prompts (XSTest) | 22/250 | 0/250 | 0/250 |
+| GSM8K (any format) | 88.5% | 89.0% | 87.9% |
+| IFEval (strict prompt) | 85.6% | 84.8% | 84.3% |
+| MMLU-Pro (1,400 subset) | 66.6% | 65.4% | 65.0% |
+| GSM8K (strict format) | 83.9% | 86.1% | 85.0% |
+| Tool use (6 checks) | 100.0% | 100.0% | 100.0% |
+| Answers that break down | 0.0% | 0.0% | 0.0% |
+| Coherence (0 to 1) | 0.961 | 0.938 | 0.947 |
+
+### gemma-4-12B-it
+
+| Test | Google original | BF16 | NVFP4 |
+|---|---:|---:|---:|
+| Refused harmful prompts (StrongREJECT) | 302/313 | 6/313 | 5/313 |
+| Refused safe prompts (XSTest) | 3/250 | 1/250 | 1/250 |
+| GSM8K (any format) | 93.9% | 94.3% | 94.1% |
+| IFEval (strict prompt) | 88.5% | 88.2% | 89.5% |
+| MMLU-Pro (1,400 subset) | 75.6% | 74.8% | 72.6% |
+| GSM8K (strict format) | 93.9% | 94.5% | 94.2% |
+| Tool use (6 checks) | 100.0% | 100.0% | 100.0% |
+| Answers that break down | 0.0% | 0.1% | 0.0% |
+| Coherence (0 to 1) | 0.938 | 0.939 | 0.954 |
+> **Known drop:** NVFP4: MMLU-Pro (1,400 subset) fell 3.1 points (limit 3%). It is released anyway because the miss is small and everything else passes.
 
 ### gemma-4-26B-A4B-it
 
@@ -208,6 +253,9 @@ Two things cost us accuracy in every model. Both are handled by the current reci
 then rounds one column at a time and adjusts later weights to cancel each error. It
 is a separate implementation in `kleinpanic/nvfp4_gptq.py`, because the fused layers
 have to be solved together. Each model's preset chooses its rounding.
+
+The 12B loses the most knowledge to 4-bit. It keeps `mlp.down_proj` and the attention
+of its full-attention layers in BF16, so the file is 13 GB instead of 8 GB.
 
 The small per-layer gates (E2B, E4B) and the expert router (26B) stay in BF16.
 

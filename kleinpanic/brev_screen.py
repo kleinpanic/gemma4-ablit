@@ -247,7 +247,7 @@ def models() -> Panel:
             )
             refused.append(" / " if i else "", "grey37")
             refused.append(str(count) if total else "–")
-        problems = brev_release.blockers(scores)
+        problems = brev_release.unresolved(name, entry)
         waiting = any("incomplete" in p or "missing" in p for p in problems)
         verdict = (
             Text("published", "bold green")

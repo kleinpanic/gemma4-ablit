@@ -157,3 +157,23 @@ def test_a_second_refinement_starts_from_the_full_edit(held, monkeypatch):
     result = load_file(str(root / "out" / second / "artifact/model.safetensors"))
     want = refine.soften_edit(base[EDITED[1]], edited[EDITED[1]], 0.5)
     assert torch.equal(result[EDITED[1]], want)
+
+
+def test_a_narrower_range_restores_the_layers_outside_it(held, monkeypatch):
+    root, base, edited = held
+    first = refine.refine(NAME)
+    made = json.loads((root / "out" / first / "refined.json").read_text())
+    entry = brev_family.family()[NAME]
+    entry |= {"bf16": first, **{k: made[k] for k in ("nonce", "manifest_sha256")}}
+    narrow = replace(refine.load_preset(NAME), abliteration_layer_range=(5, 5))
+    monkeypatch.setattr(refine, "load_preset", lambda name: narrow)
+    final = root / "out" / refine.refine(NAME)
+    result = load_file(str(final / "artifact/model.safetensors"))
+    for key in base:
+        want = edited if key == EDITED[1] else base
+        assert torch.equal(result[key], want[key]), key
+    provenance = json.loads((final / "artifact/provenance.json").read_text())
+    assert (provenance["edited_layers"], provenance["modified_tensor_count"]) == (
+        "5-5",
+        1,
+    )

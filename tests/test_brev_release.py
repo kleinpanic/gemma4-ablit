@@ -116,3 +116,23 @@ def test_published_means_these_exact_checkpoints(tmp_path, monkeypatch):
     rel._receipt("gemma-4-E2B-it").write_text(json.dumps(entry))
     assert rel.published("gemma-4-E2B-it", entry)
     assert not rel.published("gemma-4-E2B-it", {**entry, "nvfp4": "newer"})
+
+
+def test_an_exception_covers_one_miss_on_one_pair_and_is_shown(
+    scores, tmp_path, monkeypatch
+):
+    monkeypatch.setattr(rel.job, "OUTPUT", tmp_path)
+    scores["nvfp4"]["mmlu_pro:exact_match,custom-extract"] = (
+        scores["base"]["mmlu_pro:exact_match,custom-extract"] - 0.0307
+    )
+    name, entry = "gemma-4-12B-it", {"bf16": "a", "nvfp4": "b", "scores": scores}
+    (miss,) = rel.unresolved(name, entry)
+    (tmp_path / ".exceptions").mkdir()
+    (tmp_path / ".exceptions" / f"{name}.json").write_text(
+        json.dumps({"bf16": "a", "nvfp4": "b", "accepted": [miss]})
+    )
+    assert rel.unresolved(name, entry) == []
+    assert "Known drop" in rel._known_drop(name, entry)
+    assert rel.unresolved(name, {**entry, "nvfp4": "c"}) == [miss]
+    scores["nvfp4"]["collapsed"] = 0.2
+    assert len(rel.unresolved(name, entry)) == 1

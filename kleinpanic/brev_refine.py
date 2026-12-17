@@ -81,10 +81,19 @@ def _first_edit(name: str, entry: dict) -> dict:
     raise job.BrevError(f"{name}: the original edit is no longer available")
 
 
+def _span(provenance: dict) -> str:
+    return provenance.get("edited_layers") or provenance.get("layers", "0-999")
+
+
+def _outside(key: str, layers: tuple[int, int]) -> bool:
+    return not layers[0] <= int(key.split(".layers.")[1].split(".")[0]) <= layers[1]
+
+
 def refine(name: str) -> str:
     """Create a new accepted checkpoint and the differences to rebuild it."""
     preset = load_preset(name)
     unedited, strength = preset.unedited_tensors, preset.edit_strength
+    layers = tuple(preset.abliteration_layer_range)
     job._require(unedited or strength < 1, f"{name} uses the full edit")
     entry = brev_family.family()[name]
     source = job.OUTPUT / entry["bf16"]
@@ -92,12 +101,26 @@ def refine(name: str) -> str:
     provenance = job._json((source / "artifact/provenance.json").read_text())
     nonce = secrets.token_hex(10)
     final = job.OUTPUT / f"{entry['bf16']}-refined"
+    keep = False
     if provenance.get("refined_from"):
+        span = "%d-%d" % layers
         job._require(
-            (provenance["edit_strength"], len(provenance["unedited_tensors"]))
-            != (strength, len(unedited)),
+            (
+                provenance["edit_strength"],
+                len(provenance["unedited_tensors"]),
+                _span(provenance),
+            )
+            != (strength, len(unedited), span),
             f"{name} is already refined with these settings",
         )
+        # Same strength with more left alone: the kept edits are already right.
+        keep = provenance["edit_strength"] == strength and all(
+            is_unedited_tensor(key, unedited) or _outside(key, layers)
+            for key in provenance["unedited_tensors"]
+        )
+    if keep:
+        final = job.OUTPUT / f"{entry['bf16']}-{span}"
+    elif provenance.get("refined_from"):
         entry = _first_edit(name, entry)
         source = job.OUTPUT / entry["bf16"]
         run = job.RUNS / entry["nonce"]
@@ -105,7 +128,8 @@ def refine(name: str) -> str:
         final = job.OUTPUT / f"{entry['bf16']}-refined{round(strength * 100)}"
     # A model made with the gentler edit must not be softened a second time.
     job._require(
-        not provenance.get("unedited_tensors")
+        keep
+        or not provenance.get("unedited_tensors")
         and provenance.get("edit_strength", 1) == 1,
         f"{name} was already made with the gentler edit; use full to change it",
     )
@@ -115,8 +139,13 @@ def refine(name: str) -> str:
     artifact.mkdir(mode=0o700, parents=True)
     (home / "delta").mkdir(mode=0o700, parents=True)
     (home / "bundle").mkdir()
-    shutil.copyfile(run / "bundle/source.json", home / "bundle/source.json")
-    restored = set()
+    origin = job._json((run / "bundle/source.json").read_text())
+    if "layers" in origin:
+        origin["layers"] = "%d-%d" % layers
+    (home / "bundle/source.json").write_text(json.dumps(origin))
+    restored, count = set(), 0
+    before = tuple(map(int, _span(provenance).split("-")))
+    untouched = set(provenance.get("unedited_tensors") or ())
     for path in sorted((source / "artifact").iterdir()):
         target = artifact / path.name
         shutil.copyfile(path, target)
@@ -132,8 +161,10 @@ def refine(name: str) -> str:
             if not delta.EDIT.fullmatch(key):
                 continue
             patch = home / "delta" / key
-            skip = is_unedited_tensor(key, unedited)
-            if not skip and strength == 1:
+            listed = is_unedited_tensor(key, unedited)
+            skip = listed or _outside(key, layers)
+            count += not (skip or _outside(key, before) or key in untouched)
+            if not skip and (keep or strength == 1):
                 patch.hardlink_to(run / "delta" / key)
                 continue
             start, stop = info["data_offsets"]
@@ -152,10 +183,12 @@ def refine(name: str) -> str:
             _restore_tensor(data, run / "delta" / key)
             data.flush()
             _zero_patch(stop - start, patch)
-            restored.add(key)
+            if listed:
+                restored.add(key)
     job._require(len(restored) == len(unedited), "An excluded edit was not found")
-    count = provenance["modified_tensor_count"] - len(restored)
     provenance |= {
+        # "layers" stays as calibrated; this is the part that is still edited.
+        "edited_layers": "%d-%d" % layers,
         "unedited_tensors": sorted(restored),
         "edit_strength": strength,
         "modified_tensor_count": count,

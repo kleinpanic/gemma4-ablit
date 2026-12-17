@@ -44,7 +44,7 @@ def billing_line():
             response = client.getresponse()
             if response.status not in (200, 202):
                 return unavailable
-            cents = json.loads(response.read(262144))["credit_details"][
+            cents = json.loads(response.read(1 << 18))["credit_details"][
                 "remaining_credits"
             ]
             if type(cents) is not int:
