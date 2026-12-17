@@ -1,6 +1,6 @@
 """Tests for kleinpanic.presets — V2 Gemma-4 family preset registry.
 
-Source of truth for expected values: internal design notes
+Source of truth for expected values: .planning/research/V2-GEMMA4-FAMILY.md.
 Critical regression guards: only 5 variants exist; all share head_dim=512
 on full-attn layers (blocking FA2); only 26B-A4B is MoE; 12B/E4B/E2B
 have audio encoders.

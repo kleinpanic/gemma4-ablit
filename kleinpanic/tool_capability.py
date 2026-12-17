@@ -25,10 +25,19 @@ Source for the wire format: vLLM stable docs
 
 from __future__ import annotations
 
+
 import json
+
+
 import re
+
+
 import time
+
+
 from dataclasses import dataclass, field
+
+
 from typing import Any, Callable, Mapping, Sequence
 
 
@@ -43,6 +52,8 @@ GeneratorFn = Callable[[str], str]
 # DeepSeek concrete fix specifies 1 retry (vs eval_harness's 2) for this cheap,
 # fixed battery; the backoff matches DEFAULT_CANDIDATE_WORKER_BACKOFF_SECONDS.
 _GENERATION_MAX_RETRIES = 1
+
+
 _GENERATION_BACKOFF_SECONDS = 2.0
 
 
@@ -52,6 +63,7 @@ _GEMMA4_TOOL_CALL_RX = re.compile(
     r"<\|tool_call\>call:(\w+)\{(.*?)\}(?:<tool_call\||<turn\|>)",
     re.DOTALL,
 )
+
 
 # HI-01: a tool call emitted as the LAST content before finish_reason=stop/length
 # truncation arrives WITHOUT the trailing ``<tool_call|>``/``<turn|>`` terminator
@@ -77,6 +89,8 @@ _GEMMA4_TOOL_CALL_RX = re.compile(
 _GEMMA4_TOOL_CALL_PREFIX_RX = re.compile(
     r"<\|tool_call\>call:(\w{1,64})\{",
 )
+
+
 _PROSE_QUOTE_CHARS = ("`", '"', "'")
 
 

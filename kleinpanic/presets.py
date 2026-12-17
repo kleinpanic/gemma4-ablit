@@ -1,6 +1,6 @@
 """Per-model preset registry for the V2 multi-Gemma-4-family pipeline.
 
-Source of truth: internal design notes (researched
+Source of truth: ``.planning/research/V2-GEMMA4-FAMILY.md`` (researched
 2026-05-27). Every numeric constant below traces to a ``config.json`` field
 fetched directly from the Hugging Face Hub or a published abliteration model
 card cited in that document. **Do not invent values.** If a new field is
@@ -15,7 +15,7 @@ The Gemma-4 family on Hugging Face as of 2026-06-04 contains five public
 * ``google/gemma-4-E4B-it``     — dense, vision + audio
 * ``google/gemma-4-E2B-it``     — dense, vision + audio, ``use_double_wide_mlp``
 
-The brainstorm in internal design notes listed
+The brainstorm in ``.planning/END-GOAL-MULTI-GEMMA4.md`` listed
 ``gemma-4-2b-it``/``9b-it``/``27b-it``/``270m-it``; **those do not exist**
 (V2-GEMMA4-FAMILY.md §9.5). The ``test_v2_preset_inventory_count_is_5`` guard
 will fail loudly if anyone tries to add a fake variant.

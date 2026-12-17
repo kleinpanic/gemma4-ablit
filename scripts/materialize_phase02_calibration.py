@@ -37,7 +37,7 @@ from kleinpanic.abliterate import (  # noqa: E402
 )
 
 
-DEFAULT_OUTPUT_DIR = Path("output/cache/calibration/gemma4-bf16-abliteration")
+DEFAULT_OUTPUT_DIR = Path("/srv/spark-maker/cache/calibration/gemma4-bf16-abliteration")
 DEFAULT_OUTPUT_JSONL = DEFAULT_OUTPUT_DIR / "calibration.jsonl"
 DEFAULT_SUMMARY_JSON = DEFAULT_OUTPUT_DIR / "calibration-summary.json"
 OWNERSHIP_MARKER = ".kleinpanic-phase02-calibration"

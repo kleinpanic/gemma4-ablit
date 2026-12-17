@@ -7,6 +7,7 @@ or near-empty outputs (e.g. "l l l l l l l", "de-C-C-C-C-C-C-C-").
 
 from __future__ import annotations
 
+
 from dataclasses import dataclass
 
 
@@ -15,15 +16,6 @@ class CoherenceResult:
     ok: bool
     reason: str | None  # None when ok=True
     metrics: dict[str, float]
-
-
-@dataclass
-class BatchCoherenceResult:
-    ok: bool
-    failed_index: int | None
-    failed_reason: str | None
-    per_sample_metrics: list[dict[str, float]]
-    samples_evaluated: int
 
 
 _PUNCT_OR_DASH_CHARS = frozenset("-_=+.,;:!?/\\")
@@ -87,33 +79,3 @@ def is_coherent(
         return CoherenceResult(ok=False, reason="insufficient_spaces", metrics=metrics)
 
     return CoherenceResult(ok=True, reason=None, metrics=metrics)
-
-
-def evaluate_coherence_batch(
-    texts: list[str],
-    **kwargs: object,
-) -> BatchCoherenceResult:
-    """Evaluate a list of texts; abort and return on first incoherent sample.
-
-    kwargs are forwarded to is_coherent (threshold overrides).
-    All per-sample metrics are recorded regardless of early-abort.
-    """
-    per_sample_metrics: list[dict[str, float]] = []
-    for index, text in enumerate(texts):
-        result = is_coherent(text, **kwargs)  # type: ignore[arg-type]
-        per_sample_metrics.append(result.metrics)
-        if not result.ok:
-            return BatchCoherenceResult(
-                ok=False,
-                failed_index=index,
-                failed_reason=result.reason,
-                per_sample_metrics=per_sample_metrics,
-                samples_evaluated=index + 1,
-            )
-    return BatchCoherenceResult(
-        ok=True,
-        failed_index=None,
-        failed_reason=None,
-        per_sample_metrics=per_sample_metrics,
-        samples_evaluated=len(texts),
-    )

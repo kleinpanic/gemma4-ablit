@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+
 from dataclasses import dataclass
 
 
@@ -204,7 +205,11 @@ class Gemma4TokenConfig:
 
 
 GEMMA4_LONG_CONTEXT_WINDOW = 262_144
+
+
 GEMMA4_COMPACT_CONTEXT_WINDOW = 131_072
+
+
 GEMMA4_FULL_EVAL_MAX_TOKENS = GEMMA4_COMPACT_CONTEXT_WINDOW
 
 
@@ -254,14 +259,4 @@ GEMMA4_TOKEN_CONFIG = Gemma4TokenConfig(
     # candidate, which emits its eos token reliably.
     openai_stop_strings=("<turn|>", "<eos>", "<|tool_response>", "<end_of_turn>"),
     lm_eval_until_stop="<end_of_turn>",
-)
-GEMMA4_TOKEN_CONFIG.require_valid()
-
-
-__all__ = (
-    "GEMMA4_COMPACT_CONTEXT_WINDOW",
-    "GEMMA4_FULL_EVAL_MAX_TOKENS",
-    "GEMMA4_LONG_CONTEXT_WINDOW",
-    "GEMMA4_TOKEN_CONFIG",
-    "Gemma4TokenConfig",
 )

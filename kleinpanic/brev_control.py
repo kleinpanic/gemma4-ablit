@@ -345,7 +345,7 @@ _STEPS = """  bf16            Acquire and run BF16 only
   quantize-batch  Convert several on one or two concurrent rentals
   refine          Rebuild BF16 here with the preset's gentler edit, no GPU
   smoke / delta   Two-question GPU check of a recovered BF16
-"""
+  pipeline / stage / receipt   Canonical stages on a prepared workspace"""
 
 
 ACTIONS = (

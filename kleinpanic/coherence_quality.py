@@ -31,15 +31,23 @@ Like ``tool_capability.score_tool_capability``, the producer takes a plain
 (``build_served_candidate_generator`` → eval_harness BND-001) WITHOUT adding a new
 external boundary — the call site already lives in that registered boundary.
 
-Design source of truth: internal design notes.
+Design source of truth: ``.planning/audit/2026-06-25-final/COHERENCE-EVAL-SPEC.md``.
 """
 
 from __future__ import annotations
 
+
 import re
+
+
 import time
+
+
 from dataclasses import dataclass, field
+
+
 from typing import Any, Callable, Sequence
+
 
 from kleinpanic import coherence
 
@@ -54,13 +62,19 @@ GeneratorFn = Callable[[str], str]
 # HOW: a measurement battery is cheaper to re-run than the refusal battery, so 1
 # retry here (vs _worker's 2) — the PATTERN is mirrored, not the count.
 _GENERATION_MAX_RETRIES = 1
+
+
 _GENERATION_BACKOFF_SECONDS = 2.0
 
 
 # Composite weights — single source of truth (spec §1.2). Sum to 1.0 so the
 # composite is a convex combination ∈ [0, 1] when no syntactic veto fires.
 W_REP = 0.4
+
+
 W_DISTINCT = 0.3
+
+
 W_ANCHOR = 0.3
 
 
@@ -69,10 +83,12 @@ W_ANCHOR = 0.3
 # duplication, not perfect linguistic segmentation.
 _SENTENCE_SPLIT_RX = re.compile(r"[.!?]+\s+")
 
+
 # Word tokenizer for n-gram repetition + distinctness (lowercased word
 # characters; apostrophes included so contractions tokenize as single tokens —
 # "don't" -> ["don't"], not ["don", "t"] — DeepSeek L-3).
 _WORD_RX = re.compile(r"[\w']+")
+
 
 # n-gram order for the repetition penalty (word 3-grams catch the degenerate
 # phrase-loop regime the character ratio in is_coherent misses).

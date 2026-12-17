@@ -210,13 +210,13 @@
    tooling. The abliterated Gemma-4 artifacts published to the Hugging Face
    Hub are licensed under the Google Gemma Terms of Use ("gemma"), as
    declared in the model-card frontmatter (see kleinpanic/publisher.py,
-   license hardcoded to "gemma" per internal design notes hard rule #7).
+   license hardcoded to "gemma" per .planning/CLAUDE.md hard rule #7).
 
    Apache-2.0 was chosen for the tooling because it is compatible with the
    vendored upstream sources this pipeline draws method lineage from
    (TrevorS BSD-2-Clause, Sumandora Apache-2.0), per
-   internal design notes §2.1 and
-   internal design notes (GAP table).
+   .planning/research/V2-RELEASE-WORKFLOW.md §2.1 and
+   .planning/research/grounding-release-parity.md (GAP table).
 
    The tooling-vs-weights license split should be operator-confirmed before
    the public GitHub repo is created on release day (Phase 4 gated).

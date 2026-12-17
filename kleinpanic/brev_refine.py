@@ -107,9 +107,8 @@ def refine(name: str) -> str:
     provenance = job._json((source / "artifact/provenance.json").read_text())
     nonce = secrets.token_hex(10)
     final = job.OUTPUT / f"{entry['bf16']}-refined"
-    keep = False
+    keep, span = False, "%d-%d" % layers
     if provenance.get("refined_from"):
-        span = "%d-%d" % layers
         job._require(
             (
                 provenance["edit_strength"],
