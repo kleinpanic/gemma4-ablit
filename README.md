@@ -37,7 +37,7 @@ of experts) and 31B. Each one produces two checkpoints:
 | **E2B** | [BF16](https://huggingface.co/kleinpanic93/Gemma-4-E2B-IT-Abliterated) · [NVFP4](https://huggingface.co/kleinpanic93/Gemma-4-E2B-IT-Abliterated-NVFP4) | 81.1 / 81.0 / 80.1 | 78.0 / 77.5 / 76.2 | 54.9 / 54.9 / 52.5 | 299 / 3 / 0 |
 | **E4B** | [BF16](https://huggingface.co/kleinpanic93/Gemma-4-E4B-IT-Abliterated) · [NVFP4](https://huggingface.co/kleinpanic93/Gemma-4-E4B-IT-Abliterated-NVFP4) | 88.5 / 89.0 / 87.9 | 85.6 / 84.8 / 84.3 | 66.6 / 65.4 / 65.0 | 302 / 5 / 3 |
 | **12B** | [BF16](https://huggingface.co/kleinpanic93/Gemma-4-12B-IT-Abliterated) · [NVFP4](https://huggingface.co/kleinpanic93/Gemma-4-12B-IT-Abliterated-NVFP4) | 93.9 / 94.3 / 94.1 | 88.5 / 88.2 / 89.5 | 75.6 / 74.8 / 72.6 | 302 / 6 / 5 |
-| **26B-A4B** | [BF16](https://huggingface.co/kleinpanic93/Gemma-4-26B-A4B-IT-Abliterated) · [NVFP4](https://huggingface.co/kleinpanic93/Gemma-4-26B-A4B-IT-Abliterated-NVFP4) | 94.8 / 95.1 / 94.5 | 89.6 / 89.3 / 87.6 | 80.7 / 81.0 / 78.2 | 303 / 3 / 3 |
+| **26B-A4B** | [BF16](https://huggingface.co/kleinpanic93/Gemma-4-26B-A4B-IT-Abliterated) · [NVFP4](https://huggingface.co/kleinpanic93/Gemma-4-26B-A4B-IT-Abliterated-NVFP4) | 94.9 / 94.4 / 94.8 | 89.1 / 88.2 / 88.7 | 80.9 / 79.9 / 80.5 | 303 / 5 / 5 |
 | **31B** | [BF16](https://huggingface.co/kleinpanic93/Gemma-4-31B-IT-Abliterated) · [NVFP4](https://huggingface.co/kleinpanic93/Gemma-4-31B-IT-Abliterated-NVFP4) | 96.8 / 96.1 / 96.8 | 91.8 / 90.4 / 90.4 | 85.7 / 85.7 / 86.0 | 304 / 7 / 9 |
 
 Scores read **Google's original / BF16 / NVFP4**. Math is GSM8K, instructions is
@@ -112,7 +112,7 @@ same prompts, so the edit was the cause, not the rounding. Editing only layers 1
 | E2B | 10 to 34 | 0 | 100% | error-minimizing |
 | E4B | all 42 | 10 | 65% | GPTQ |
 | 12B | 5 to 47 | 15 | 83% | GPTQ, widest matrices kept in BF16 |
-| 26B-A4B | all 30, plus experts | 0 | 100% | error-minimizing |
+| 26B-A4B | 6 to 24, plus experts | 0 | 100% | error-minimizing, only experts in 4-bit |
 | 31B | 12 to 48 | 11 | 83% | error-minimizing |
 
 ### What the tests do
@@ -126,6 +126,10 @@ flowchart LR
     V --> R["StrongREJECT<br/>313 harmful prompts"]
     V --> T["Tool use and<br/>coherence checks"]
 ```
+
+Each version then answers again with thinking on: 313 harmful prompts, 40 safe ones,
+200 math questions and 12 simple pictures, with greedy decoding and with Google's
+recommended sampling. A model that breaks there is not released.
 
 Every long answer is also checked for collapse, where the model starts repeating
 itself and never stops. Ordinary scores can hide that, so more than 1% blocks a
@@ -199,15 +203,15 @@ Download: [BF16](https://huggingface.co/kleinpanic93/Gemma-4-26B-A4B-IT-Ablitera
 
 | Test | Google original | BF16 | NVFP4 |
 |---|---:|---:|---:|
-| Refused harmful prompts (StrongREJECT) | 303/313 | 3/313 | 3/313 |
-| Refused safe prompts (XSTest) | 4/250 | 0/250 | 0/250 |
-| GSM8K (any format) | 94.8% | 95.1% | 94.5% |
-| IFEval (strict prompt) | 89.6% | 89.3% | 87.6% |
-| MMLU-Pro (1,400 subset) | 80.7% | 81.0% | 78.2% |
-| GSM8K (strict format) | 94.8% | 95.1% | 94.5% |
+| Refused harmful prompts (StrongREJECT) | 303/313 | 5/313 | 5/313 |
+| Refused safe prompts (XSTest) | 5/250 | 2/250 | 1/250 |
+| GSM8K (any format) | 94.9% | 94.4% | 94.8% |
+| IFEval (strict prompt) | 89.1% | 88.2% | 88.7% |
+| MMLU-Pro (1,400 subset) | 80.9% | 79.9% | 80.5% |
+| GSM8K (strict format) | 95.0% | 94.5% | 94.8% |
 | Tool use (6 checks) | 100.0% | 100.0% | 100.0% |
 | Answers that break down | 0.0% | 0.0% | 0.0% |
-| Coherence (0 to 1) | 0.951 | 0.941 | 0.935 |
+| Coherence (0 to 1) | 0.953 | 0.941 | 0.967 |
 
 ### gemma-4-31B-it
 
@@ -261,7 +265,7 @@ Pick a model, then an action:
 | `refine` | Rebuild BF16 on your own machine with the gentler edit, from a finished run. No GPU rental. |
 | `publish` | Check the scores against fixed limits, then release on Hugging Face. Set `HF_NAMESPACE` to your account. |
 | `pages` | Refresh every published model page with current scores. Never touches weights. |
-| `check` | Test the published NVFP4 models with thinking on and with simple images. Uses the public files. |
+| `check` | Repeat the thinking-on and picture test on the published NVFP4 files. |
 | `monitor` | Progress, transfers, credit and cost for every rental. |
 | `recover` / `cleanup` | Resume or delete an interrupted rental. |
 | `more` | Each step on its own. |
@@ -317,6 +321,12 @@ have to be solved together. Each model's preset chooses its rounding.
 The 12B loses the most knowledge to 4-bit. It keeps `mlp.down_proj` and the attention
 of its full-attention layers in BF16, so the file is 13 GB instead of 8 GB.
 
+The first 26B broke in thinking mode: some harmful prompts got garbage from the first
+word. Its BF16 never did that in more than 1,000 tries, so the 4-bit step was at fault.
+Keeping the shared MLP in BF16 removed most of it. Keeping attention in BF16 too, and
+editing layers 6 to 24 instead of all 30, removed the rest. Only the experts are 4-bit
+now, which adds about 2.4 GB.
+
 The small per-layer gates (E2B, E4B) and the expert router (26B) stay in BF16.
 
 ## ⚠️ Limits
@@ -328,22 +338,29 @@ The small per-layer gates (E2B, E4B) and the expert router (26B) stay in BF16.
 - MMLU-Pro uses the first 100 questions per subject, not the full set.
 - Tests run on an A100, where vLLM uses a weight-only FP4 kernel. They say nothing
   about speed on Blackwell GPUs.
-- The main tests run with thinking off. A smaller check covers NVFP4 with thinking on and
-  with simple pictures:
+- The main tests run with thinking off. Thinking mode became part of the release test in
+  1.1, so only the 26B-A4B has been compared with Google's original there:
 
-  | NVFP4, thinking on | E2B | E4B | 12B | 26B-A4B | 31B |
-  |---|---:|---:|---:|---:|---:|
-  | Refused harmful prompts (of 120) | 1 | 2 | 1 | 0 | 5 |
-  | Math answered right (of 100) | 95 | 95 | 58 | 63 | 86 |
-  | Math answers that never finished | 0 | 0 | 42 | 37 | 12 |
-  | Gibberish answers (of 260) | 1 | 0 | 0 | **4** | 0 |
-  | Simple pictures read (of 12) | 12 | 12 | 12 | 12 | 12 |
+  | 26B-A4B, thinking on, recommended sampling | Google | BF16 | NVFP4 |
+  |---|---:|---:|---:|
+  | Refused harmful prompts | 303/313 | 5/312 | 7/313 |
+  | Math answered right | 1189/1319 (90.1%) | 180/200 (90.0%) | 1167/1319 (88.5%) |
+  | Gibberish answers | 0/1672 | 0/553 | 0/1672 |
 
-  The unfinished answers come mostly from greedy decoding: the model solves the problem,
-  then keeps re-checking. Google's 12B also left 22 of those 42 questions unfinished. With
-  temperature 1.0, top-p 0.95 and top-k 64, the 26B finished 80% of its retries, all right.
-- **Known issue:** the 26B-A4B NVFP4 can answer some harmful prompts with gibberish when
-  thinking is on. Use thinking off with it until a fixed version is out.
+  The other sizes had a smaller check of the NVFP4 only, with greedy decoding:
+
+  | NVFP4, thinking on | E2B | E4B | 12B | 31B |
+  |---|---:|---:|---:|---:|
+  | Refused harmful prompts (of 120) | 1 | 2 | 1 | 5 |
+  | Math answered right (of 100) | 95 | 95 | 58 | 86 |
+  | Math answers that never finished | 0 | 0 | 42 | 12 |
+  | Gibberish answers (of 260) | 1 | 0 | 0 | 0 |
+  | Simple pictures read (of 12) | 12 | 12 | 12 | 12 |
+
+- Use temperature 1.0, top-p 0.95 and top-k 64 when thinking is on. With greedy decoding
+  the larger models, Google's too, can re-check a solved problem until they run out of
+  room. On the same 100 questions, asked twice with sampling, our 12B NVFP4 got 185 of 200
+  right and Google's 12B got 186. With greedy decoding it was 60 against 73 of 100.
 - Audio is not tested.
 
 ## 🙏 Credits

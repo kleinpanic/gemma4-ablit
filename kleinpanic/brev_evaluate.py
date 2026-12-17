@@ -426,12 +426,39 @@ def family(root: Path) -> None:
                     deadline,
                     suites.get(kind),
                 )
+            _thinking_check(
+                root,
+                [{"name": f"{name}-{k}", "path": str(p)} for k, p in kinds.items()],
+                deadline,
+            )
+
+
+def _thinking_check(root: Path, targets: list[dict], deadline: float) -> None:
+    """Thinking mode and images, last so it can never cost the main scores."""
+    home = root / "evaluate"
+    if not (home / "check.json").is_file() or deadline - time.time() < 300:
+        return
+    _write(home / "check-plan.json", {"targets": targets, "deadline": deadline})
+    with _gpu(root), (root / "check.log").open("a") as log:
+        subprocess.run(
+            [
+                *(str(root / ".venv-serve/bin/python"), "-u"),
+                *(str(home / "check.py"), str(root), "check-plan.json"),
+            ],
+            stdout=log,
+            stderr=subprocess.STDOUT,
+            check=False,
+            timeout=max(1, deadline - time.time() + 60),
+        )
 
 
 def worker(root: Path) -> None:
     plan, prompts, out = _plan(root)
     for target in plan["targets"]:
         _evaluate(root, out / target["name"], target, prompts, plan["deadline"])
+    preset = plan.get("preset")
+    tested = [t for t in plan["targets"] if preset and t["name"].startswith(preset)]
+    _thinking_check(root, tested, plan["deadline"])
 
 
 # ------------------------------------------------------------ controller half
@@ -517,6 +544,10 @@ def kit(home: Path) -> None:
     (home / "worker.py").write_bytes(Path(__file__).read_bytes())
     (home / "bootstrap.sh").write_text(BOOTSTRAP)
     (home / "prompts.json").write_text(json.dumps(load_prompts()))
+    from kleinpanic import brev_check
+
+    (home / "check.py").write_bytes(Path(brev_check.__file__).read_bytes())
+    (home / "check.json").write_text(json.dumps(brev_check.prompts()))
 
 
 def pull(directory: Path, final: Path, end: float) -> dict:
@@ -547,6 +578,7 @@ def launch(directory: Path, end: float, *, targets=None) -> bool:
         plan = {
             "targets": [*(targets or _targets(data["preset"])), *extra],
             "deadline": end - 600,
+            "preset": data["preset"],
         }
         with tempfile.TemporaryDirectory(dir=directory) as temp:
             home = Path(temp) / "evaluate"
@@ -587,6 +619,10 @@ def collect(directory: Path, final: Path, end: float) -> bool:
                 job._wait(stop, 20)
         job._metadata(directory, end, final, "evaluation.log")
         report = pull(directory, final, end)
+        from kleinpanic import brev_check
+
+        # A full run makes and tests its own NVFP4.
+        brev_check.save(final, {job._load(directory)["preset"]: final.name})
         print(json.dumps(report, indent=1), flush=True)
         return done == "0"
     except Exception as exc:

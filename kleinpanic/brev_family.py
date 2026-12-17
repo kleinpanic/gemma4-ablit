@@ -287,6 +287,9 @@ def recover(directory: Path, data: dict, *, launch: bool) -> Path:
             _collect_requantized(directory, data, final, work)
     job._metadata(directory, end, final, "run.log")
     report = evaluate.pull(directory, final, end)
+    from kleinpanic import brev_check
+
+    brev_check.save(final, {n: e["nvfp4"] for n, e in data["evaluated"].items()})
     print(json.dumps(report, indent=1), flush=True)
     job._require(result == "complete", f"Evaluation incomplete; see {final}/run.log")
     return final

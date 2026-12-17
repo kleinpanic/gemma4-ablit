@@ -2630,7 +2630,9 @@ def rewrite_safetensors_shards(
                             refusal_dir,
                             scale=expert_scale,
                         )
-                        tensor[expert_idx] = edited_slice
+                        tensor[expert_idx] = soften_edit(
+                            orig_slice, edited_slice, edit_strength
+                        )
                         modified_count += 1
                         expert_modified_count += 1
                         without_margin.add(f"{key}[{expert_idx}]")
@@ -3020,10 +3022,16 @@ def load_directions(path: Path, identity: Mapping[str, str]) -> tuple[dict, dict
 
     with safe_open(str(path), framework="pt", device="cpu") as saved:
         metadata = saved.metadata() or {}
-        wrong = [k for k, v in identity.items() if metadata.get(k) != v]
+        wrong = [
+            k for k, v in identity.items() if k != "layers" and metadata.get(k) != v
+        ]
+        # Each layer's direction stands alone, so a narrower edit can reuse them.
+        wanted = set(parse_layer_range(identity["layers"]))
+        if not wanted <= {int(k) for k in saved.keys()}:
+            wrong.append("layers")
         if wrong:
             raise ValueError(f"saved directions do not match this run: {wrong}")
-        tensors = {int(k): saved.get_tensor(k) for k in saved.keys()}
+        tensors = {k: saved.get_tensor(str(k)) for k in sorted(wanted)}
     return tensors, json.loads(metadata["state"])
 
 
@@ -3139,6 +3147,13 @@ def run_abliteration_pipeline(
         ega_expert_indices_by_layer = (
             [set(x) for x in state["ega_indices"]] if state["ega_indices"] else None
         )
+        if ega_expert_indices_by_layer:
+            used = [ega_expert_indices_by_layer[layer] for layer in layers]
+            ega_diagnostics |= {
+                "preset_layer_range": [min(layers), max(layers)],
+                "selected_expert_count": sum(map(len, used)),
+                "layers_with_selected_experts": sum(map(bool, used)),
+            }
         _report_progress(progress_reporter, f"reusing saved directions: {saved_path}")
     else:
         _report_progress(
@@ -3409,10 +3424,11 @@ def run_abliteration_pipeline(
         extra=(
             {
                 **merged_extra,
-                "unedited_tensors": rewrite_result["unedited_tensors"],
+                "unedited_tensors": rewrite_result.get("unedited_tensors") or [],
                 "edit_strength": float(getattr(preset, "edit_strength", 1.0)),
             }
             if rewrite_result.get("unedited_tensors")
+            or float(getattr(preset, "edit_strength", 1.0)) != 1.0
             else merged_extra
         ),
     )

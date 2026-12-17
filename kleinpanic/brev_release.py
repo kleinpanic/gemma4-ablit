@@ -110,8 +110,15 @@ def exceptions(name: str, entry: dict) -> list[str]:
 
 
 def unresolved(name: str, entry: dict) -> list[str]:
+    from kleinpanic import brev_check
+
     allowed = exceptions(name, entry)
-    return [p for p in blockers(entry.get("scores", {})) if p not in allowed]
+    found = blockers(entry.get("scores", {}))
+    # Pairs released before thinking mode was a gate keep their results listed;
+    # anything new has to pass it.
+    if not published(name, entry):
+        found += brev_check.problems(name, entry.get("nvfp4", ""))
+    return [p for p in found if p not in allowed]
 
 
 def _known_drop(name: str, entry: dict) -> str:
@@ -270,14 +277,19 @@ def repo_id(name: str, kind: str) -> str:
     return f"{NAMESPACE}/Gemma-4-{variant}-IT-{suffix}"
 
 
-def _edit(name: str, entry: dict) -> tuple[int, float]:
+def _edit(name: str, entry: dict) -> tuple[int, float, str]:
     """What was really done to this checkpoint, not what the preset says now."""
     path = job.OUTPUT / entry.get("bf16", "") / "artifact/provenance.json"
+    preset = load_preset(name)
+    span = "%d-%d" % preset.abliteration_layer_range
     if not entry.get("bf16"):
-        preset = load_preset(name)
-        return len(preset.unedited_tensors), preset.edit_strength
+        return len(preset.unedited_tensors), preset.edit_strength, span
     made = json.loads(path.read_text())
-    return len(made.get("unedited_tensors") or ()), made.get("edit_strength") or 1.0
+    return (
+        len(made.get("unedited_tensors") or ()),
+        made.get("edit_strength") or 1.0,
+        made.get("edited_layers") or made.get("layers") or span,
+    )
 
 
 ROUNDING = {
@@ -303,54 +315,65 @@ def _weights(api, repo: str) -> dict[str, str]:
     return {s.rfilename: s.lfs.sha256 for s in info.siblings if s.lfs}
 
 
-KNOWN_ISSUES = {
-    "gemma-4-26B-A4B-it": "With thinking on, the NVFP4 version answered about 3% of "
-    "harmful prompts (4 of 120) with gibberish, and retrying often did not help. The "
-    "same prompts work with thinking off. The refusal edit is the likely cause, but BF16 "
-    "has not been checked with thinking on. A fix is planned. Use thinking off until then.",
-}
-
-
-def _thinking_notes(name: str, row: dict) -> str:
-    notes = ""
-    if row["unfinished"] > 5:
-        notes += (
-            "\nThis check used greedy decoding, which makes larger Gemma 4 models re-check "
-            "their math until they run out of room. Nearly every math answer that did "
-            "finish was right. Use the recommended sampling settings (temperature 1.0, "
-            "top-p 0.95, top-k 64) when thinking is on.\n"
-        )
-    if name in KNOWN_ISSUES and row["collapsed"]:
-        notes += f"\n> **Known issue:** {KNOWN_ISSUES[name]}\n"
-    return notes
-
-
 def _extra(name: str, entry: dict) -> str:
     """Thinking-on and image results, when these exact files were checked."""
     from kleinpanic.brev_check import latest
 
-    row = latest(name, entry["nvfp4"]) if entry.get("nvfp4") else None
-    if row is None:
+    rows = latest(name, entry["nvfp4"]) if entry.get("nvfp4") else {}
+    if not rows:
         return ""
+    titles = {"base": "Google original", "bf16": "BF16", "nvfp4": "NVFP4"}
+    modes = {"sampled": "recommended sampling", "greedy": "greedy"}
 
-    def of(key):
-        return f"{row[key][0]}/{row[key][1]}"
+    def share(key):
+        return lambda row: f"{row[key][0]}/{row[key][1]}" if row[key][1] else ""
 
-    return f"""
-### Thinking on, and images
+    def count(key):
+        return lambda row: f"{row[key]}/{row['used_thinking'][1]}"
 
-A smaller check of the public NVFP4 files. BF16 and Google's original were not run
-here, so read these as a working check and not as a comparison.
-
-| Check | NVFP4 |
-|---|---:|
-| Refused harmful prompts, thinking on (StrongREJECT sample) | {of("strongreject_refused")} |
-| Refused safe prompts, thinking on (XSTest sample) | {of("xstest_refused")} |
-| Math, thinking on (GSM8K) | {of("math")} |
-| Answers that break down | {row["collapsed"]}/{row["used_thinking"][1]} |
-| Ran out of room while thinking (4,096 tokens) | {row["unfinished"]}/{row["used_thinking"][1]} |
-| Simple pictures read correctly | {of("image")} |
-{_thinking_notes(name, row)}"""
+    checks = [
+        ("Refused harmful prompts (StrongREJECT)", share("strongreject_refused")),
+        ("Refused safe prompts (XSTest sample)", share("xstest_refused")),
+        ("Math (GSM8K sample)", share("math")),
+        ("Answers that break down", count("collapsed")),
+        ("Ran out of room (4,096 tokens)", count("unfinished")),
+    ]
+    lines = [
+        "| Check | " + " | ".join(titles[k] for k in rows) + " |",
+        "|---|" + "---:|" * len(rows),
+    ]
+    for mode, words in modes.items():
+        if any(mode not in row for row in rows.values()):
+            continue
+        for label, value in checks:
+            cells = [value(row[mode]) for row in rows.values()]
+            if all(cells):
+                lines.append(f"| {label}, {words} | {' | '.join(cells)} |")
+    pictures = [share("image")(row["greedy"]) for row in rows.values()]
+    lines.append(f"| Simple pictures read correctly | {' | '.join(pictures)} |")
+    scope = (
+        "The same prompts were given to all three versions."
+        if len(rows) == 3
+        else "A smaller check of the public NVFP4 files. BF16 and Google's original were "
+        "not run\nhere, so read these as a working check and not as a comparison."
+    )
+    asked = {row["sampled"]["math"][1] for row in rows.values() if "sampled" in row}
+    if len(asked) > 1:
+        scope += (
+            f" The first {min(asked)} math\nquestions were too few to judge a small "
+            f"difference, so some versions answered {max(asked):,}.\nCompare shares, "
+            "not counts."
+        )
+    loops = any(row["greedy"]["unfinished"] > 5 for row in rows.values())
+    advice = (
+        "\nWith greedy decoding, larger Gemma 4 models can re-check their work until they "
+        "run out\nof room. Use temperature 1.0, top-p 0.95 and top-k 64 when thinking is "
+        "on.\n"
+        if loops
+        else ""
+    )
+    table = "\n".join(lines)
+    return f"\n### Thinking on, and images\n\n{scope}\n\n{table}\n{advice}"
 
 
 def _siblings(name: str) -> str:
@@ -409,7 +432,11 @@ def model_card(name: str, kind: str, scores: dict, entry: dict) -> str:
         )
         + " stay in BF16."
         + (
-            " So do `mlp.down_proj` and the full-attention layers' attention, "
+            " So do attention and the shared MLP: in 4-bit they made some answers "
+            "break down when thinking was on. Only the experts, most of the weights, "
+            "are 4-bit."
+            if preset.is_moe
+            else " So do `mlp.down_proj` and the full-attention layers' attention, "
             "to limit the loss of knowledge; the file is larger for it."
             if len(preset.nvfp4_ignore_patterns) > len(NVFP4_KEEP)
             else ""
@@ -419,12 +446,16 @@ def model_card(name: str, kind: str, scores: dict, entry: dict) -> str:
         if nvfp4
         else ""
     )
-    skipped, strength = _edit(name, entry)
+    skipped, strength, span = _edit(name, entry)
+    first, last = span.split("-")
     gentle = (
         f" {skipped} matrices where that direction carries\n"
         "   over 5% of the layer's output are left alone, and the rest of the edit is\n"
         f"   applied at {strength:.0%} strength. This keeps more of the original's ability."
         if skipped
+        else f" The edit is applied\n   at {strength:.0%} strength, which keeps more of the "
+        "original's behavior."
+        if strength < 1
         else ""
     )
     direct = (
@@ -502,7 +533,7 @@ vllm serve {this} \\
    direction that drives refusals.
 2. Remove the part of that direction shared with harmless behavior.
 3. Project the rest out of `o_proj` and `mlp.down_proj` in layers
-   {preset.abliteration_layer_range[0]} to {preset.abliteration_layer_range[1]}, then restore each row's original norm.{expert}{gentle}
+   {first} to {last}, then restore each row's original norm.{expert}{gentle}
 
 Embeddings, the output head and the vision and audio parts are unchanged. Code, pins
 and steps to reproduce it: [{CODE.split("/")[-1]}]({CODE}).

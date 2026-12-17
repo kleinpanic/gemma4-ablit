@@ -138,6 +138,7 @@ def test_commands_use_packed_weights_and_full_parallel_suites(tmp_path):
 def test_launch_failure_does_not_interrupt_recovery(tmp_path, monkeypatch, capsys):
     monkeypatch.setattr(job, "_load", lambda d: dict(preset="gemma-4-E2B-it"))
     monkeypatch.setattr(ev, "load_prompts", lambda: PROMPTS)
+    monkeypatch.setattr("kleinpanic.brev_check.prompts", lambda: [])
 
     def fail(*args):
         raise job.CommandFailed("rsync failed")
@@ -202,6 +203,7 @@ def test_launch_appends_extra_models_already_on_the_rental(tmp_path, monkeypatch
     plans = []
     monkeypatch.setattr(job, "_load", lambda d: dict(preset="gemma-4-E2B-it"))
     monkeypatch.setattr(ev, "load_prompts", lambda: PROMPTS)
+    monkeypatch.setattr("kleinpanic.brev_check.prompts", lambda: [])
     monkeypatch.setattr(
         job,
         "_transfer",

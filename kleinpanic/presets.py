@@ -229,7 +229,16 @@ GEMMA_PRESETS: dict[str, GemmaModelPreset] = {
         max_position_embeddings=GEMMA4_TOKEN_CONFIG.context_window(
             "gemma-4-26B-A4B-it"
         ),
-        abliteration_layer_range=(0, 29),  # TrevorS: all 30 layers + EGA
+        # Editing all 30 layers made the 4-bit version answer some prompts with
+        # garbage when thinking was on. 6-24 refuses as rarely and stays stable.
+        abliteration_layer_range=(6, 24),
+        # Only the experts, most of the weights, are 4-bit. Attention and the
+        # shared MLP cost 2.4 GB and were the main cause of that garbage.
+        nvfp4_ignore_patterns=(
+            *NVFP4_KEEP,
+            r"re:.*language_model.*self_attn.*",
+            r"re:.*language_model.*layers\.\d+\.mlp\..*",
+        ),
         # MANDATORY per TrevorS: dense-only abliteration left 29/100 refusals;
         # adding EGA reduced to 3/100 (V2-GEMMA4-FAMILY.md §5).
         use_ega=True,

@@ -55,6 +55,7 @@ def test_changed_checkpoint_is_not_evaluated(held):
 
 def test_bundle_and_incomplete_scores(held, monkeypatch):
     monkeypatch.setattr(ev, "load_prompts", lambda: [])
+    monkeypatch.setattr("kleinpanic.brev_check.prompts", lambda: [])
     seen = []
     monkeypatch.setattr(job, "_bundle_code", lambda d, files, end: seen.extend(files))
     request = dict(models=[NAME])

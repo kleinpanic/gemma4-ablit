@@ -126,6 +126,9 @@ def test_an_exception_covers_one_miss_on_one_pair_and_is_shown(
         scores["base"]["mmlu_pro:exact_match,custom-extract"] - 0.0307
     )
     name, entry = "gemma-4-12B-it", {"bf16": "a", "nvfp4": "b", "scores": scores}
+    # Without a thinking test, nothing new can be released.
+    assert any("thinking" in p for p in rel.unresolved(name, entry))
+    monkeypatch.setattr("kleinpanic.brev_check.problems", lambda *a: [])
     (miss,) = rel.unresolved(name, entry)
     (tmp_path / ".exceptions").mkdir()
     (tmp_path / ".exceptions" / f"{name}.json").write_text(
