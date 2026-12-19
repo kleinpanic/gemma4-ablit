@@ -58,7 +58,7 @@ sort calibration.sha256 | cmp - .job-started/inputs
 [[ $(wc -l <calibration/calibration.jsonl) == 27745 && -s calibration/calibration-summary.json ]]
 cat .job-started/inputs
 fi
-echo '825293aacc3707f1511d63314d78a214c4304820b1a6a9a1cbbe73f2a984c274  requirements.txt' | sha256sum -c -
+echo '6e293ecc712410d6aa0859d03aaf410307390f2b0535363b168c907e50fba423  requirements.txt' | sha256sum -c -
 
 # Digest from the GitHub release asset, verified independently before provisioning.
 uv_digest=c5221ff41b7892bfc223543883600125f6a47fe845093e0f5bdff4f359196d83
@@ -88,7 +88,7 @@ fi
 install_quantizer() {
     local python=$1/bin/python
     ./uv --no-config pip install --python "$python" --only-binary :all: \
-        datasets==4.8.4 loguru==0.7.3 nvidia-ml-py==13.590.48 scipy==1.17.1 pydantic==2.12.3
+        datasets==5.0.1 loguru==0.7.3 nvidia-ml-py==13.590.48 scipy==1.17.1 pydantic==2.12.3
     # Same deliberate Transformers compatibility override as the Docker build.
     SETUPTOOLS_SCM_PRETEND_VERSION=0.10.1.dev107 ./uv --no-config pip install \
         --python "$python" --no-deps compressed-tensors==0.16.0 \
